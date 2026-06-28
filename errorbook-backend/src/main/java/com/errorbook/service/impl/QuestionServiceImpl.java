@@ -57,6 +57,7 @@ public class QuestionServiceImpl implements QuestionService {
     private final StorageService storageService;
     private final PdfExportUtil pdfExportUtil;
     private final EbbinghausUtil ebbinghausUtil;
+    private final com.errorbook.service.AiAnalysisService aiAnalysisService;
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
@@ -77,6 +78,8 @@ public class QuestionServiceImpl implements QuestionService {
         vo.setStatusCode(q.getStatusCode());
         vo.setRemark(q.getRemark());
         vo.setErrorTime(q.getErrorTime());
+        vo.setArchived(q.getArchived() == null ? 0 : q.getArchived());
+        vo.setCreateTime(q.getCreateTime());
 
         // 状态字典翻译
         ErrorStatus status = statusMapper.selectOne(
@@ -97,12 +100,31 @@ public class QuestionServiceImpl implements QuestionService {
         if (ai != null) {
             QuestionDetailVO.Analysis a = new QuestionDetailVO.Analysis();
             a.setKnowledge(ai.getKnowledge());
-            // error_type 由 AI 解析后写入 ErrorQuestion.errorType 列，详情取错题字段
+            a.setKnowledgeConcept(ai.getKnowledgeConcept());
             a.setErrorType(q.getErrorType());
             a.setErrorRootCause(ai.getErrorRootCause());
-            a.setSolveSteps(JsonUtil.parseStringList(ai.getSolveSteps()));
+            a.setErrorAnalysis(ai.getErrorAnalysis());
+            a.setCorrectAnswer(ai.getCorrectAnswer());
+            // solveSteps JSON 解析需要异常保护，避免非法数据导致整个详情接口崩溃
+            try {
+                a.setSolveSteps(JsonUtil.parseStringList(ai.getSolveSteps()));
+            } catch (Exception e) {
+                log.warn("解析 solveSteps JSON 失败: {}", e.getMessage());
+                a.setSolveSteps(new java.util.ArrayList<>());
+            }
             a.setTip(ai.getTip());
+            a.setSummary(ai.getSummary());
+            // 解析类似练习题JSON
+            if (ai.getSimilarQuestions() != null && !ai.getSimilarQuestions().isBlank()) {
+                try {
+                    a.setSimilarQuestions(JsonUtil.parseList(ai.getSimilarQuestions(), QuestionDetailVO.SimilarQuestion.class));
+                } catch (Exception e) {
+                    log.warn("解析类似练习题JSON失败: {}", e.getMessage());
+                }
+            }
+            a.setThoughtProcess(ai.getThoughtProcess());
             a.setModelUsed(ai.getModelUsed());
+            a.setModelDisplayName(ai.getModelDisplayName());
             vo.setAnalysis(a);
         }
         return vo;
@@ -210,6 +232,12 @@ public class QuestionServiceImpl implements QuestionService {
                 .eq(ErrorQuestion::getUserId, userId)
                 .orderByDesc(ErrorQuestion::getCreateTime);
 
+        // 归档筛选（二期新增）：showArchived=true 显示全部（含归档），false 仅显示未归档
+        boolean showArchived = Boolean.TRUE.equals(req.getShowArchived());
+        if (!showArchived) {
+            wrapper.eq(ErrorQuestion::getArchived, 0);
+        }
+
         if (req.getSubject() != null && !req.getSubject().isBlank()) {
             wrapper.eq(ErrorQuestion::getSubject, req.getSubject());
         }
@@ -248,6 +276,9 @@ public class QuestionServiceImpl implements QuestionService {
             vo.setSubject(q.getSubject());
             vo.setStatusCode(q.getStatusCode());
             vo.setDate(q.getErrorTime());
+            vo.setErrorType(q.getErrorType());
+            vo.setArchived(q.getArchived() == null ? 0 : q.getArchived());
+            vo.setCreateTime(q.getCreateTime());
             ErrorStatus st = statusMap.get(q.getStatusCode());
             if (st != null) {
                 vo.setStatusName(st.getStatusName());
@@ -262,7 +293,7 @@ public class QuestionServiceImpl implements QuestionService {
     @Override
     public byte[] batchExportPdf(List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
-            throw new BizException("ids 不能为空");
+            throw new BizException(400, "ids 不能为空");
         }
         List<QuestionDetailVO> voList = new ArrayList<>(ids.size());
         List<byte[]> imgList = new ArrayList<>(ids.size());
@@ -309,12 +340,20 @@ public class QuestionServiceImpl implements QuestionService {
         if (ids == null || ids.isEmpty()) {
             return;
         }
-        // 先查 fileKey 用于清理存储
+        // 先查 fileKey 与归档状态用于清理与拦截
         List<ErrorQuestion> questions = questionMapper.selectList(
                 new LambdaQueryWrapper<ErrorQuestion>()
-                        .select(ErrorQuestion::getId, ErrorQuestion::getFileKey)
+                        .select(ErrorQuestion::getId, ErrorQuestion::getFileKey, ErrorQuestion::getArchived)
                         .in(ErrorQuestion::getId, ids)
         );
+        // 归档状态拦截（二期新增）：归档错题禁止删除，需先取消归档
+        List<Long> archivedIds = questions.stream()
+                .filter(q -> q.getArchived() != null && q.getArchived() == 1)
+                .map(ErrorQuestion::getId)
+                .toList();
+        if (!archivedIds.isEmpty()) {
+            throw new BizException("已归档错题无法删除，请先取消归档后再操作。涉及错题ID: " + archivedIds);
+        }
         // 逻辑删除错题（@TableLogic 自动转换为 UPDATE deleted=1）
         questionMapper.deleteByIds(ids);
         // 异步清理存储文件（不阻塞主流程）
@@ -333,6 +372,45 @@ public class QuestionServiceImpl implements QuestionService {
             }
         }
         log.info("[{}] 批量删除 {} 条错题", RequestContext.REQUEST_ID.orElse("unknown"), ids.size());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void archive(Long id) {
+        ErrorQuestion q = questionMapper.selectById(id);
+        if (q == null) {
+            throw new BizException(404, "错题不存在: " + id);
+        }
+        q.setArchived(1);
+        questionMapper.updateById(q);
+        log.info("[{}] 错题 {} 已归档", RequestContext.REQUEST_ID.orElse("unknown"), id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void unarchive(Long id) {
+        ErrorQuestion q = questionMapper.selectById(id);
+        if (q == null) {
+            throw new BizException(404, "错题不存在: " + id);
+        }
+        q.setArchived(0);
+        questionMapper.updateById(q);
+        log.info("[{}] 错题 {} 已取消归档", RequestContext.REQUEST_ID.orElse("unknown"), id);
+    }
+
+    @Override
+    public void retryAnalyze(Long id) {
+        ErrorQuestion q = questionMapper.selectById(id);
+        if (q == null) {
+            throw new BizException(404, "错题不存在: " + id);
+        }
+        try {
+            aiAnalysisService.analyzeQuestion(id, false);
+            log.info("[{}] 错题 {} 重试解析已触发", RequestContext.REQUEST_ID.orElse("unknown"), id);
+        } catch (Exception e) {
+            log.error("[{}] 错题 {} 重试解析失败: {}", RequestContext.REQUEST_ID.orElse("unknown"), id, e.getMessage());
+            throw new BizException("解析失败: " + e.getMessage());
+        }
     }
 
     private void validateStatusCode(String statusCode) {

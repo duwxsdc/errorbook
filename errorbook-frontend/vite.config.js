@@ -5,6 +5,7 @@ import { VantResolver } from '@vant/auto-import-resolver'
 
 // Vite 工程配置：开启 Vant 组件按需自动导入，dev server 代理后端 /api 与 /file
 export default defineConfig({
+  base: '/errorbook/',
   plugins: [
     vue(),
     Components({ resolvers: [VantResolver()] }),

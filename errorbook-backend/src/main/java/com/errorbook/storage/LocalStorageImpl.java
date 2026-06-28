@@ -2,6 +2,7 @@ package com.errorbook.storage;
 
 import com.errorbook.common.BizException;
 import com.errorbook.context.RequestContext;
+import com.errorbook.util.ImagePreprocessUtil;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +37,12 @@ public class LocalStorageImpl implements StorageService {
     @Value("${storage.local.access-prefix:/file/local}")
     private String accessPrefix;
 
+    private final ImagePreprocessUtil imagePreprocessUtil;
+
+    public LocalStorageImpl(ImagePreprocessUtil imagePreprocessUtil) {
+        this.imagePreprocessUtil = imagePreprocessUtil;
+    }
+
     private Path uploadDir;
 
     /**
@@ -68,19 +75,35 @@ public class LocalStorageImpl implements StorageService {
 
     @Override
     public UploadResult uploadFile(byte[] bytes, String originalName, String contentType) {
+        return uploadFile(bytes, originalName, contentType, null);
+    }
+
+    @Override
+    public UploadResult uploadFile(byte[] bytes, String originalName, String contentType, CropArea cropArea) {
         if (bytes == null || bytes.length == 0) {
             throw new BizException("上传文件内容为空");
         }
-        String ext = extractExtension(originalName);
-        String fileKey = UUID.randomUUID().toString().replace("-", "") + ext;
+        // 裁剪区域处理（二期新增）：仅裁剪后图像入库，原始图片由调用方决定是否另行存档
+        byte[] data = cropArea == null ? bytes : imagePreprocessUtil.crop(bytes, cropArea);
+        // 统一命名规则：yyyyMMddHHmmss_UUID.后缀
+        String fileKey = imagePreprocessUtil.generateTimeBasedKey(originalName);
+        String ct = (contentType == null || contentType.isBlank()) ? "application/octet-stream" : contentType;
+        // 裁剪后输出为 PNG，修正 contentType
+        if (cropArea != null) {
+            ct = "image/png";
+            if (!fileKey.endsWith(".png")) {
+                fileKey = fileKey.replaceAll("\\.[^.]+$", "") + ".png";
+            }
+        }
         Path target = uploadDir.resolve(fileKey);
         try {
-            Files.copy(new java.io.ByteArrayInputStream(bytes), target, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(new java.io.ByteArrayInputStream(data), target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new BizException("本地存储文件失败: " + fileKey, e);
         }
-        log.info("[{}] 本地上传成功: {} ({} 字节)", RequestContext.REQUEST_ID.orElse("unknown"), fileKey, bytes.length);
-        return new UploadResult(fileKey, getAccessUrl(fileKey), originalName, contentType);
+        log.info("[{}] 本地上传成功: {} ({} 字节, 裁剪={})",
+                RequestContext.REQUEST_ID.orElse("unknown"), fileKey, data.length, cropArea != null);
+        return new UploadResult(fileKey, getAccessUrl(fileKey), originalName, ct);
     }
 
     @Override

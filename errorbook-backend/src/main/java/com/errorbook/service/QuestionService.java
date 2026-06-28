@@ -58,6 +58,29 @@ public interface QuestionService {
 
     /**
      * 批量删除（逻辑删除 + 同步删除存储文件）
+     * <p>归档状态的错题禁止删除，需先取消归档（二期新增拦截）。</p>
      */
     void batchDelete(List<Long> ids);
+
+    /**
+     * 归档错题（二期新增）
+     *
+     * @param id 错题ID
+     */
+    void archive(Long id);
+
+    /**
+     * 取消归档（二期新增）
+     *
+     * @param id 错题ID
+     */
+    void unarchive(Long id);
+
+    /**
+     * 重试解析（三期新增）
+     * 对已归档或未归档的错题重新执行 AI 解析
+     *
+     * @param id 错题ID
+     */
+    void retryAnalyze(Long id);
 }

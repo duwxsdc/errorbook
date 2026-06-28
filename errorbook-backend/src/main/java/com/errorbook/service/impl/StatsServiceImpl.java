@@ -145,10 +145,12 @@ public class StatsServiceImpl implements StatsService {
         List<TrendVO> result = new ArrayList<>(7);
         for (int i = 6; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
+            LocalDate nextDay = day.plusDays(1);
             long count = questionMapper.selectCount(
                     new LambdaQueryWrapper<ErrorQuestion>()
                             .eq(ErrorQuestion::getUserId, userId)
-                            .eq(ErrorQuestion::getErrorTime, day)
+                            .ge(ErrorQuestion::getErrorTime, day.atStartOfDay())
+                            .lt(ErrorQuestion::getErrorTime, nextDay.atStartOfDay())
             );
             result.add(new TrendVO(day.format(DAY_FMT), count));
         }

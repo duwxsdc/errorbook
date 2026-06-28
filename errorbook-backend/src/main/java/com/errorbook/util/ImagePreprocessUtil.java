@@ -1,5 +1,6 @@
 package com.errorbook.util;
 
+import com.errorbook.storage.CropArea;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -8,6 +9,9 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.UUID;
 
 /**
  * 图片预处理工具（一期不引入 OpenCV，使用 JDK 自带 BufferedImage 实现）
@@ -144,5 +148,73 @@ public class ImagePreprocessUtil {
             return img;
         }
         return img.getSubimage(minX, minY, cw, ch);
+    }
+
+    /** 统一文件命名时间格式：yyyyMMddHHmmss */
+    private static final DateTimeFormatter KEY_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
+    /**
+     * 按裁剪区域裁剪图片（二期新增）
+     * <p>仅将裁剪区域内图像送入 OCR 识别，原始完整图片仍由存储层保留存档。</p>
+     *
+     * @param src  原始图片字节
+     * @param area 裁剪区域（null 时原样返回）
+     * @return 裁剪后图片字节（PNG 格式）；处理失败时原样返回
+     */
+    public byte[] crop(byte[] src, CropArea area) {
+        if (src == null || src.length == 0 || area == null) {
+            return src;
+        }
+        try {
+            BufferedImage origin = ImageIO.read(new ByteArrayInputStream(src));
+            if (origin == null) {
+                return src;
+            }
+            int w = origin.getWidth();
+            int h = origin.getHeight();
+            // 边界保护：裁剪区域不能超出原图
+            int x = Math.max(0, Math.min(area.getX(), w - 1));
+            int y = Math.max(0, Math.min(area.getY(), h - 1));
+            int cw = Math.min(area.getWidth(), w - x);
+            int ch = Math.min(area.getHeight(), h - y);
+            if (cw <= 0 || ch <= 0) {
+                return src;
+            }
+            BufferedImage sub = origin.getSubimage(x, y, cw, ch);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ImageIO.write(sub, "png", baos);
+            return baos.toByteArray();
+        } catch (IOException e) {
+            log.warn("图片裁剪失败，返回原图: {}", e.getMessage());
+            return src;
+        }
+    }
+
+    /**
+     * 生成统一命名规则文件标识（二期新增）
+     * <p>命名规则：yyyyMMddHHmmss_UUID.后缀</p>
+     * <p>示例：20240628143005_a1b2c3d4e5f6789012345678.png</p>
+     *
+     * @param originalName 原始文件名（用于推断扩展名）
+     * @return 统一命名文件标识
+     */
+    public String generateTimeBasedKey(String originalName) {
+        String ts = LocalDateTime.now().format(KEY_FMT);
+        String uuid = UUID.randomUUID().toString().replace("-", "");
+        return ts + "_" + uuid + extractExtension(originalName);
+    }
+
+    /**
+     * 从原始文件名提取扩展名（含点，如 .png），无扩展名返回空串
+     */
+    private String extractExtension(String originalName) {
+        if (originalName == null) {
+            return "";
+        }
+        int idx = originalName.lastIndexOf('.');
+        if (idx < 0) {
+            return "";
+        }
+        return originalName.substring(idx).toLowerCase();
     }
 }

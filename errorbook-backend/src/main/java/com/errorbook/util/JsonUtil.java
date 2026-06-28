@@ -73,6 +73,17 @@ public final class JsonUtil {
     }
 
     /**
+     * 解析为指定类型的列表
+     */
+    public static <T> List<T> parseList(String text, Class<T> clazz) {
+        JSONArray arr = parseArray(text);
+        if (arr.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return arr.toJavaList(clazz);
+    }
+
+    /**
      * 安全提取 JSON 字段为字符串
      */
     public static String getStr(JSONObject obj, String key) {

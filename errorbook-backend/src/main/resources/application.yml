@@ -82,13 +82,23 @@ ai:
     ocr-base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
     backup-text-model: qwen-plus
     cheap-text-model: deepseek-v4-flash
-    timeout-ms: 30000
+    timeout-ms: 60000
   jd-coding:
     enable: true
     api-key: ${JD_API_KEY:}
     base-url: https://modelservice.jdcloud.com/coding/openai/v1
     main-model: DeepSeek-V3.2
-    timeout-ms: 30000
+    timeout-ms: 60000
+  # 二期新增：AI 思考过程全局默认开关（false 关闭，true 开启返回 thought_process 字段）
+  thought-process:
+    default-enabled: ${AI_THOUGHT_DEFAULT:false}
+
+# 二期新增：名言激励模块全局默认配置
+motto:
+  # 名言总开关默认值
+  default-show: ${MOTTO_DEFAULT_SHOW:true}
+  # 默认名言库（随机模式从此抽取，以 | 分隔）
+  default-list: ${MOTTO_DEFAULT_LIST:书山有路勤为径，学海无涯苦作舟。|学然后知不足，教然后知困。|温故而知新，可以为师矣。|宝剑锋从磨砺出，梅花香自苦寒来。|业精于勤，荒于嬉。|少壮不努力，老大徒伤悲。}
 
 logging:
   level:

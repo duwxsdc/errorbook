@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * 阿里云百炼 qwen3.7-plus-latest 降级兜底客户端
- * <p>仅当 JdDeepSeekClient 解析失败（JSON格式错乱/关键字段缺失/知识点不在字典/超时/平台异常）时调用。</p>
+ * 阿里云百炼主力解析客户端
+ * <p>作为主力模型，优先调用进行错题解析；京东云 DeepSeek 作为降级备用。</p>
  * <p>复用与 JD 相同的小学专用 system prompt 约束。</p>
  */
 @Slf4j
@@ -55,16 +55,30 @@ public class AliyunQwenClient {
     }
 
     /**
-     * 调用 qwen3.7-plus-latest 解析错题（降级兜底）
+     * 调用 qwen3.7-plus-latest 解析错题（降级兜底，默认不返回思考过程）
      *
      * @param ocrText OCR 识别的题干文本
      * @param subject 学科
      * @return AI 返回的 JSON 字符串内容
      */
     public String analyze(String ocrText, String subject) {
+        return analyze(ocrText, subject, false);
+    }
+
+    /**
+     * 调用 qwen3.7-plus-latest 解析错题（二期新增 withThought 入参）
+     *
+     * @param ocrText    OCR 识别的题干文本
+     * @param subject    学科
+     * @param withThought 是否要求 AI 返回思考过程 thought_process 字段
+     * @return AI 返回的 JSON 字符串内容
+     */
+    public String analyze(String ocrText, String subject, boolean withThought) {
         JSONObject sysMsg = new JSONObject();
         sysMsg.put("role", "system");
-        sysMsg.put("content", JdDeepSeekClient.SYSTEM_PROMPT);
+        sysMsg.put("content", withThought
+                ? JdDeepSeekClient.SYSTEM_PROMPT + JdDeepSeekClient.THOUGHT_PROMPT_SUFFIX
+                : JdDeepSeekClient.SYSTEM_PROMPT);
 
         JSONObject userMsg = new JSONObject();
         userMsg.put("role", "user");
@@ -112,5 +126,12 @@ public class AliyunQwenClient {
 
     public String getModel() {
         return AiModelConstant.QWEN_PLUS;
+    }
+
+    /**
+     * 获取模型中文名称（二期新增，前端详情页角落标注展示用）
+     */
+    public String getModelDisplayName() {
+        return AiModelConstant.DISPLAY_ALIYUN_QWEN;
     }
 }

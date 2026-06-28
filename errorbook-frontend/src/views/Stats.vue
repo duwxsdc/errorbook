@@ -1,12 +1,10 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
-import { ChevronLeft, TrendingUp, Award, Info } from 'lucide-vue-next'
+import { TrendingUp, Award, Info } from 'lucide-vue-next'
 import * as echarts from 'echarts'
 import { getOverview, getSubjectDistribution, getWeakPoints, getTrend } from '../api/stats'
 import EmptyState from '../components/EmptyState.vue'
-
-const router = useRouter()
+import GlobalBack from '../components/GlobalBack.vue'
 
 const loading = ref(true)
 const overview = ref({ masteredCount: 0, totalCount: 0, masteryRate: 0, improvementRate: 0 })
@@ -141,10 +139,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="min-h-screen bg-gray-50 pb-24">
-    <header class="px-5 py-6 flex items-center gap-4 bg-white sticky top-0 z-10 border-b border-gray-100">
-      <button @click="router.back()"><ChevronLeft :size="24" /></button>
-      <h1 class="text-lg font-bold">学情数据报告</h1>
-    </header>
+    <GlobalBack title="学情数据报告" />
 
     <div class="p-5 space-y-6">
       <div v-if="loading" class="flex justify-center py-10">
@@ -188,7 +183,7 @@ onBeforeUnmount(() => {
 
         <!-- Weak Points Ranking -->
         <section class="bg-white p-5 rounded-[24px] shadow-sm space-y-4">
-          <h3 class="font-bold text-sm text-gray-800">薄弱知识点 TOP 4</h3>
+          <h3 class="font-bold text-sm text-gray-800">薄弱知识点排行</h3>
           <EmptyState v-if="weakPoints.length === 0" description="暂无薄弱知识点数据" />
           <div v-else class="space-y-4">
             <div v-for="(point, i) in weakPoints.slice(0, 4)" :key="point.name + i" class="flex items-center gap-4">

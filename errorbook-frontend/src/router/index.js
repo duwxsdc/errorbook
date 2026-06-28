@@ -22,10 +22,15 @@ const routes = [
     path: '/detail/:id',
     component: () => import('../views/Detail.vue'),
   },
+  // 迭代新增：我的空间页面（独立全屏页，带返回栏）
+  {
+    path: '/myspace',
+    component: () => import('../views/MySpace.vue'),
+  },
 ]
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory('/errorbook/'),
   routes,
   scrollBehavior: () => ({ top: 0 }),
 })

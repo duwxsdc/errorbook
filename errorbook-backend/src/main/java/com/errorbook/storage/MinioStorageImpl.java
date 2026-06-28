@@ -2,6 +2,7 @@ package com.errorbook.storage;
 
 import com.errorbook.common.BizException;
 import com.errorbook.context.RequestContext;
+import com.errorbook.util.ImagePreprocessUtil;
 import io.minio.BucketExistsArgs;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MakeBucketArgs;
@@ -53,6 +54,12 @@ public class MinioStorageImpl implements StorageService {
     @Value("${storage.minio.access-prefix:/file/minio}")
     private String accessPrefix;
 
+    private final ImagePreprocessUtil imagePreprocessUtil;
+
+    public MinioStorageImpl(ImagePreprocessUtil imagePreprocessUtil) {
+        this.imagePreprocessUtil = imagePreprocessUtil;
+    }
+
     private MinioClient minioClient;
 
     /** 预签名URL有效期（分钟） */
@@ -97,24 +104,39 @@ public class MinioStorageImpl implements StorageService {
 
     @Override
     public UploadResult uploadFile(byte[] bytes, String originalName, String contentType) {
+        return uploadFile(bytes, originalName, contentType, null);
+    }
+
+    @Override
+    public UploadResult uploadFile(byte[] bytes, String originalName, String contentType, CropArea cropArea) {
         ensureClient();
         if (bytes == null || bytes.length == 0) {
             throw new BizException("上传文件内容为空");
         }
-        String ext = extractExtension(originalName);
-        String objectKey = UUID.randomUUID().toString().replace("-", "") + ext;
+        // 裁剪区域处理（二期新增）
+        byte[] data = cropArea == null ? bytes : imagePreprocessUtil.crop(bytes, cropArea);
+        // 统一命名规则：yyyyMMddHHmmss_UUID.后缀
+        String objectKey = imagePreprocessUtil.generateTimeBasedKey(originalName);
         String ct = (contentType == null || contentType.isBlank()) ? "application/octet-stream" : contentType;
-        try (ByteArrayInputStream bais = new ByteArrayInputStream(bytes)) {
+        // 裁剪后输出为 PNG，修正 contentType
+        if (cropArea != null) {
+            ct = "image/png";
+            if (!objectKey.endsWith(".png")) {
+                objectKey = objectKey.replaceAll("\\.[^.]+$", "") + ".png";
+            }
+        }
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(data)) {
             minioClient.putObject(PutObjectArgs.builder()
                     .bucket(bucketName)
                     .object(objectKey)
-                    .stream(bais, bytes.length, -1)
+                    .stream(bais, data.length, -1)
                     .contentType(ct)
                     .build());
         } catch (Exception e) {
             throw new BizException("MinIO 上传失败: " + objectKey, e);
         }
-        log.info("[{}] MinIO 上传成功: {}", RequestContext.REQUEST_ID.orElse("unknown"), objectKey);
+        log.info("[{}] MinIO 上传成功: {} ({} 字节, 裁剪={})",
+                RequestContext.REQUEST_ID.orElse("unknown"), objectKey, data.length, cropArea != null);
         return new UploadResult(objectKey, getAccessUrl(objectKey), originalName, ct);
     }
 

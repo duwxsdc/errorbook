@@ -64,4 +64,7 @@ public class ErrorQuestion {
 
     @TableLogic
     private Integer deleted;
+
+    /** 是否归档：0未归档 / 1已归档（归档后禁止删除，需先取消归档） */
+    private Integer archived;
 }

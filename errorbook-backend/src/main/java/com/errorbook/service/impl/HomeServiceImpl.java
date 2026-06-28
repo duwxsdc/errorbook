@@ -98,6 +98,8 @@ public class HomeServiceImpl implements HomeService {
             vo.setId(q.getId());
             vo.setTitle(q.getTitle() == null || q.getTitle().isBlank() ? "未命名错题" : q.getTitle());
             vo.setSubject(q.getSubject());
+            vo.setStatusCode(q.getStatusCode());
+            vo.setCreateTime(q.getCreateTime());
             ErrorStatus status = statusMap.get(q.getStatusCode());
             if (status != null) {
                 vo.setTag(status.getStatusName());

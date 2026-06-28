@@ -29,6 +29,6 @@ function onError() {
     v-else
     class="inline-block bg-gray-100 text-center align-middle flex items-center justify-center w-full h-full"
   >
-    <img :src="ERROR_IMG_SRC" alt="Error loading image" class="opacity-30" />
+    <img :src="ERROR_IMG_SRC" alt="图片加载失败" class="opacity-30" />
   </div>
 </template>

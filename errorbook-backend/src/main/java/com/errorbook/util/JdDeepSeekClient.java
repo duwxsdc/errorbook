@@ -21,13 +21,34 @@ import org.springframework.web.client.RestClient;
 @Component
 public class JdDeepSeekClient {
 
-    /** 小学专用 system prompt 约束（写死常量，禁止超纲、跳步、非JSON输出） */
+    /** 小学专用 system prompt 约束（增强版：支持知识点+错误分析+举一反三+练习题推荐） */
     public static final String SYSTEM_PROMPT = """
             你是一位资深的小学教育专家，专门为人教版小学1-6年级学生解析错题。请严格遵循以下规则：
             1. 严格遵循人教版小学1-6年级课标，语言简单易懂，禁止超纲、奥数拓展。
             2. 数学步骤拆分至最小计算单元，禁止跳步。
             3. 仅输出纯JSON字符串，无任何前言、后缀、Markdown、解释文字。
-            4. JSON固定字段格式：{"knowledge":"知识点名称","error_type":"错误类型(粗心计算/概念不清/审题失误/思路缺失)","error_root_cause":"错误根源","solve_steps":["步骤1","步骤2"],"tip":"易错提醒"}
+            4. JSON固定字段格式：
+            {
+              "knowledge": "具体知识点名称（如：两位数乘法、分数加减、形容词辨析等）",
+              "knowledge_concept": "知识点的核心概念解释（50字以内）",
+              "error_type": "错误类型(粗心计算/概念不清/审题失误/思路缺失)",
+              "error_analysis": "详细分析用户的错误之处及原因（100字以内）",
+              "correct_answer": "正确答案",
+              "solve_steps": ["步骤1","步骤2","步骤3"],
+              "tip": "易错提醒和方法建议",
+              "summary": "解题思路总结和方法归纳（举一反三指导）",
+              "similar_questions": [
+                {"question": "类似练习题1题目", "answer": "参考答案"},
+                {"question": "类似练习题2题目", "answer": "参考答案"},
+                {"question": "类似练习题3题目", "answer": "参考答案"}
+              ]
+            }
+            """;
+
+    /** 开启思考过程时的 system prompt 追加约束（二期新增） */
+    public static final String THOUGHT_PROMPT_SUFFIX = """
+            5. 在 JSON 中增加 thought_process 字段，输出你的内部推理思考过程（中文，分点描述识别变量、定位知识模块、检测异常点等），无 Markdown。
+            JSON 格式变为：增加 "thought_process":"1. 识别核心变量...\\n2. 定位知识模块..."
             """;
 
     @Value("${ai.jd-coding.base-url}")
@@ -64,16 +85,28 @@ public class JdDeepSeekClient {
     }
 
     /**
-     * 调用 DeepSeek-V3.2 解析错题
+     * 调用 DeepSeek-V3.2 解析错题（默认不返回思考过程）
      *
      * @param ocrText OCR 识别的题干文本
      * @param subject 学科
      * @return AI 返回的 JSON 字符串内容（未解析，由 service 校验）
      */
     public String analyze(String ocrText, String subject) {
+        return analyze(ocrText, subject, false);
+    }
+
+    /**
+     * 调用 DeepSeek-V3.2 解析错题（二期新增 withThought 入参）
+     *
+     * @param ocrText    OCR 识别的题干文本
+     * @param subject    学科
+     * @param withThought 是否要求 AI 返回思考过程 thought_process 字段
+     * @return AI 返回的 JSON 字符串内容（未解析，由 service 校验）
+     */
+    public String analyze(String ocrText, String subject, boolean withThought) {
         JSONObject sysMsg = new JSONObject();
         sysMsg.put("role", "system");
-        sysMsg.put("content", SYSTEM_PROMPT);
+        sysMsg.put("content", withThought ? SYSTEM_PROMPT + THOUGHT_PROMPT_SUFFIX : SYSTEM_PROMPT);
 
         JSONObject userMsg = new JSONObject();
         userMsg.put("role", "user");
@@ -124,5 +157,12 @@ public class JdDeepSeekClient {
 
     public String getModel() {
         return AiModelConstant.DEEPSEEK_V3_2;
+    }
+
+    /**
+     * 获取模型中文名称（二期新增，前端详情页角落标注展示用）
+     */
+    public String getModelDisplayName() {
+        return AiModelConstant.DISPLAY_JD_DEEPSEEK;
     }
 }

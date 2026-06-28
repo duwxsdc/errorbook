@@ -44,3 +44,18 @@ export function batchUpdateStatus(ids, statusCode) {
 export function batchDelete(ids) {
   return request.delete('/api/v1/questions/batch', { data: { ids } })
 }
+
+// 归档单题
+export function archiveQuestion(id) {
+  return request.put(`/api/v1/questions/${id}/archive`)
+}
+
+// 取消归档
+export function unarchiveQuestion(id) {
+  return request.put(`/api/v1/questions/${id}/unarchive`)
+}
+
+// 重试解析
+export function retryAnalyze(id) {
+  return request.post(`/api/v1/questions/${id}/retry-analyze`)
+}

@@ -29,6 +29,9 @@ public class StuUser {
     /** 头像URL */
     private String avatarUrl;
 
+    /** 用户个性化配置JSON：名言设置、AI思考开关等（ StuUserConfig 解析） */
+    private String userConfig;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 

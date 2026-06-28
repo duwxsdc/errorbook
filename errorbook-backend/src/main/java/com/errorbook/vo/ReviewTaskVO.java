@@ -28,6 +28,9 @@ public class ReviewTaskVO {
     /** 答案/解题步骤概要 */
     private String answer;
 
+    /** 题目图片 URL */
+    private String imageUrl;
+
     /** 优先级 */
     private Integer priority;
 

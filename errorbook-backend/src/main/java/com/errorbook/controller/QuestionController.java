@@ -87,6 +87,34 @@ public class QuestionController {
     }
 
     /**
+     * 归档错题（二期新增）
+     */
+    @PutMapping("/{id:[0-9]+}/archive")
+    public Result<Void> archive(@PathVariable Long id) {
+        questionService.archive(id);
+        return Result.ok(null, "已归档");
+    }
+
+    /**
+     * 取消归档（二期新增）
+     */
+    @PutMapping("/{id:[0-9]+}/unarchive")
+    public Result<Void> unarchive(@PathVariable Long id) {
+        questionService.unarchive(id);
+        return Result.ok(null, "已取消归档");
+    }
+
+    /**
+     * 重试解析（三期新增）
+     * 对已归档或未归档的错题重新执行 AI 解析
+     */
+    @PostMapping("/{id:[0-9]+}/retry-analyze")
+    public Result<Void> retryAnalyze(@PathVariable Long id) {
+        questionService.retryAnalyze(id);
+        return Result.ok(null, "解析已触发，请稍后刷新查看结果");
+    }
+
+    /**
      * 错题分页查询
      */
     @GetMapping
@@ -98,7 +126,7 @@ public class QuestionController {
      * 批量导出 PDF
      */
     @PostMapping("/batch/export-pdf")
-    public ResponseEntity<byte[]> batchExportPdf(@Valid @RequestBody BatchExportRequest req) {
+    public ResponseEntity<byte[]> batchExportPdf(@RequestBody BatchExportRequest req) {
         byte[] pdf = questionService.batchExportPdf(req.getIds());
         return pdfResponse(pdf, "error-questions-batch.pdf");
     }

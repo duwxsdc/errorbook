@@ -9,6 +9,7 @@ import java.util.List;
  * 文件存储服务抽象接口
  * <p>一期默认使用 LocalStorageImpl（本地磁盘），可通过 storage.type=minio 切换为 MinioStorageImpl。</p>
  * <p>统一封装上传 / 删除 / 访问URL / 读取流，业务层不感知底层存储介质。</p>
+ * <p>二期新增：统一文件命名规则 yyyyMMddHHmmss_UUID.后缀；带裁剪区域参数的上传重载。</p>
  */
 public interface StorageService {
 
@@ -29,6 +30,19 @@ public interface StorageService {
      * @return 上传结果
      */
     UploadResult uploadFile(byte[] bytes, String originalName, String contentType);
+
+    /**
+     * 上传字节数组并按裁剪区域裁剪（二期新增）
+     * <p>仅将裁剪区域内图像送入 OCR 识别，原始完整图片仍由存储层保留存档。
+     * cropArea 为 null 时退化为普通上传。</p>
+     *
+     * @param bytes         原始文件字节
+     * @param originalName  原始文件名（用于推断扩展名）
+     * @param contentType   内容类型
+     * @param cropArea      裁剪区域（null 表示不裁剪）
+     * @return 上传结果（fileKey 指向裁剪后图像）
+     */
+    UploadResult uploadFile(byte[] bytes, String originalName, String contentType, CropArea cropArea);
 
     /**
      * 删除单个文件
@@ -58,7 +72,7 @@ public interface StorageService {
      * 获取文件输入流
      *
      * @param fileKey 文件标识
-     * @return 输入流（调用方负责关闭）
+     * @return 输出流（调用方负责关闭）
      */
     InputStream getFileStream(String fileKey);
 }

@@ -12,6 +12,7 @@ import com.errorbook.mapper.ErrorAiAnalysisMapper;
 import com.errorbook.mapper.ErrorQuestionMapper;
 import com.errorbook.mapper.ReviewTaskMapper;
 import com.errorbook.service.ReviewService;
+import com.errorbook.storage.StorageService;
 import com.errorbook.util.EbbinghausUtil;
 import com.errorbook.vo.ReviewTaskVO;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,7 @@ public class ReviewServiceImpl implements ReviewService {
     private final ErrorQuestionMapper questionMapper;
     private final ErrorAiAnalysisMapper analysisMapper;
     private final EbbinghausUtil ebbinghausUtil;
+    private final StorageService storageService;
 
     @Override
     public List<ReviewTaskVO> getTodayTasks() {
@@ -71,6 +73,7 @@ public class ReviewServiceImpl implements ReviewService {
             ErrorQuestion q = questionMap.get(t.getQuestionId());
             if (q != null) {
                 vo.setSubject(q.getSubject());
+                vo.setImageUrl(q.getImageUrl());
                 String ocr = q.getOcrText();
                 // 剥离 qwen3.5-ocr 返回的 LaTeX 包裹标记，避免复习页面显示 \begin{array}{l}\text{...}\end{array}
                 vo.setContent(truncate(stripLatex(ocr), 80));
@@ -188,6 +191,8 @@ public class ReviewServiceImpl implements ReviewService {
             return "";
         }
         String s = text;
+        // 移除 ```latex 和 ``` 代码块标记
+        s = s.replaceAll("```latex\\s*", "").replaceAll("```\\s*", "");
         s = s.replaceAll("\\\\begin\\{[^}]*\\}(?:\\{[^}]*\\})?", "");
         s = s.replaceAll("\\\\end\\{[^}]*\\}", "");
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\\\text\\s*\\{\\s*([^}]*)\\s*\\}").matcher(s);
@@ -197,6 +202,12 @@ public class ReviewServiceImpl implements ReviewService {
         }
         m.appendTail(sb);
         s = sb.toString();
+        // 通用 \command{内容} → 内容（处理 \textbf{} \section{} \mathbf{} 等）
+        s = s.replaceAll("\\\\[a-zA-Z]+\\{([^}]*)\\}", "$1");
+        // 移除残留的 \command（如 \item \quad 等）
+        s = s.replaceAll("\\\\[a-zA-Z]+", " ");
+        // 移除 $ 和 $$ 数学定界符
+        s = s.replaceAll("\\$\\$", "").replaceAll("\\$", "");
         s = s.replaceAll("\\\\\\\\", "\n");
         s = s.replaceAll("\\\\(quad|,|;|!|:)", " ");
         s = s.replaceAll("\\s+", " ").trim();

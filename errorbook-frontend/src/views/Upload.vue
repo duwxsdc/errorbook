@@ -1,10 +1,21 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Camera, Image as ImageIcon, ChevronLeft, Loader2 } from 'lucide-vue-next'
+import {
+  Camera,
+  Image as ImageIcon,
+  Check,
+  Loader2,
+  Scissors,
+  RotateCcw,
+  Plus,
+  Trash2,
+} from 'lucide-vue-next'
 import { showToast } from 'vant'
 import { uploadImage, analyzeQuestion } from '../api/upload'
 import ImageWithFallback from '../components/ImageWithFallback.vue'
+import GlobalBack from '../components/GlobalBack.vue'
+import CropDialog from '../components/CropDialog.vue'
 
 const router = useRouter()
 
@@ -17,6 +28,17 @@ const isUploading = ref(false)
 const preview = ref(null)
 const selectedFile = ref(null)
 
+// 裁剪弹窗显示控制
+const showCrop = ref(false)
+
+// 多题目裁剪区域列表（支持批量解析）
+const cropAreas = ref([])
+// 解析结果列表
+const parsedQuestions = ref([])
+
+// 计算属性：是否有已添加的裁剪区域
+const hasCropAreas = computed(() => cropAreas.value.length > 0)
+
 // 选择文件 → 生成本地预览
 function handleFileChange(e) {
   const file = e.target.files && e.target.files[0]
@@ -25,44 +47,122 @@ function handleFileChange(e) {
     const reader = new FileReader()
     reader.onload = (ev) => {
       preview.value = ev.target.result
+      // 重置裁剪区域
+      cropAreas.value = []
+      parsedQuestions.value = []
     }
     reader.readAsDataURL(file)
   }
-  // 清空 input value，允许重复选择同一文件
   e.target.value = ''
 }
 
 function clearPreview() {
   preview.value = null
   selectedFile.value = null
+  cropAreas.value = []
+  parsedQuestions.value = []
 }
 
-// 提交：先上传图片拿 fileKey，再触发 AI 解析，成功后跳详情
+// 打开裁剪弹窗添加新题目
+function openCropDialog() {
+  showCrop.value = true
+}
+
+// 裁剪回调：添加新的裁剪区域
+function onCrop(payload) {
+  const newCrop = {
+    x: payload.x,
+    y: payload.y,
+    width: payload.width,
+    height: payload.height,
+    previewUrl: payload.previewUrl,
+  }
+  cropAreas.value.push(newCrop)
+  showToast(`已添加第 ${cropAreas.value.length} 道题目`)
+}
+
+// 删除指定裁剪区域
+function removeCropArea(index) {
+  cropAreas.value.splice(index, 1)
+}
+
+// 批量提交：依次解析所有裁剪区域
 async function handleUpload() {
   if (!selectedFile.value) {
     showToast('请先上传错题图片')
     return
   }
+  
   isUploading.value = true
+  parsedQuestions.value = []
+  
   try {
+    // 先上传原始图片
     const uploadRes = await uploadImage(selectedFile.value)
     const fileKey = uploadRes?.fileKey
     if (!fileKey) {
       showToast('文件上传失败')
       return
     }
-    const analyzeRes = await analyzeQuestion({
-      fileKey,
-      subject: subject.value,
-      scenario: scenario.value,
-    })
-    const questionId = analyzeRes?.questionId
-    if (!questionId) {
-      showToast('AI 解析未返回结果')
+    
+    // 如果没有裁剪区域，整图解析
+    if (cropAreas.value.length === 0) {
+      const analyzeRes = await analyzeQuestion({
+        fileKey,
+        subject: subject.value,
+        scenario: scenario.value,
+        cropArea: null,
+      })
+      const questionId = analyzeRes?.questionId
+      if (questionId) {
+        showToast({ message: '解析完成', position: 'bottom' })
+        router.replace(`/detail/${questionId}`)
+      } else {
+        showToast('解析未返回结果')
+      }
       return
     }
-    showToast({ message: '解析完成', position: 'bottom' })
-    router.replace(`/detail/${questionId}`)
+    
+    // 依次解析每道题目
+    for (let i = 0; i < cropAreas.value.length; i++) {
+      const crop = cropAreas.value[i]
+      try {
+        const analyzeRes = await analyzeQuestion({
+          fileKey,
+          subject: subject.value,
+          scenario: scenario.value,
+          cropArea: { x: crop.x, y: crop.y, width: crop.width, height: crop.height },
+        })
+        if (analyzeRes?.questionId) {
+          parsedQuestions.value.push({
+            index: i + 1,
+            questionId: analyzeRes.questionId,
+            success: true,
+          })
+        } else {
+          parsedQuestions.value.push({
+            index: i + 1,
+            success: false,
+            error: '解析未返回结果',
+          })
+        }
+      } catch (e) {
+        parsedQuestions.value.push({
+          index: i + 1,
+          success: false,
+          error: e.message || '解析失败',
+        })
+      }
+    }
+    
+    const successCount = parsedQuestions.value.filter(q => q.success).length
+    showToast({ message: `成功解析 ${successCount}/${cropAreas.value.length} 道题目`, position: 'bottom' })
+    
+    // 跳转到第一道成功的题目详情
+    const firstSuccess = parsedQuestions.value.find(q => q.success)
+    if (firstSuccess) {
+      router.replace(`/detail/${firstSuccess.questionId}`)
+    }
   } catch (e) {
     // 响应拦截器已统一 Toast
   } finally {
@@ -72,53 +172,120 @@ async function handleUpload() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-white pb-20">
-    <header class="px-5 py-4 flex items-center gap-4 sticky top-0 bg-white z-10">
-      <button @click="router.back()"><ChevronLeft :size="24" /></button>
-      <h1 class="text-lg font-bold">拍照传错题</h1>
-    </header>
+  <div class="min-h-screen bg-white pb-32">
+    <div class="px-5">
+      <GlobalBack title="上传错题" />
+    </div>
 
-    <div class="px-5 space-y-8 mt-4">
-      <p class="text-gray-500 text-sm">拍照上传作业/试卷错题，AI自动整理解析</p>
-
-      <!-- Upload Area -->
-      <div class="relative aspect-video rounded-3xl bg-gray-50 border-2 border-dashed border-gray-200 flex flex-col items-center justify-center gap-4 overflow-hidden group">
-        <ImageWithFallback v-if="preview" :src="preview" alt="preview" class="w-full h-full object-contain" />
-        <div v-else class="flex gap-4">
-          <label class="flex flex-col items-center gap-2 cursor-pointer transition-transform active:scale-95">
-            <div class="w-16 h-16 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-200">
-              <Camera :size="32" />
-            </div>
-            <span class="text-xs font-medium text-gray-600">拍照上传</span>
-            <input type="file" accept="image/*" capture="environment" class="hidden" @change="handleFileChange" />
-          </label>
-          <label class="flex flex-col items-center gap-2 cursor-pointer transition-transform active:scale-95">
-            <div class="w-16 h-16 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center">
-              <ImageIcon :size="32" />
-            </div>
-            <span class="text-xs font-medium text-gray-600">相册选择</span>
-            <input type="file" accept="image/*" class="hidden" @change="handleFileChange" />
-          </label>
-        </div>
-        <button
-          v-if="preview"
-          class="absolute top-2 right-2 bg-black/50 text-white p-2 rounded-full backdrop-blur-md text-xs"
-          @click="clearPreview"
-        >
-          重新上传
-        </button>
+    <div class="px-6 space-y-8 mt-2">
+      <div class="space-y-1">
+        <h2 class="text-xl font-black text-slate-900 tracking-tight">记录新的错题</h2>
+        <p class="text-slate-400 text-xs font-medium tracking-wider">拍照或选择相册中的题目图片</p>
       </div>
 
-      <!-- Form Selection -->
-      <div class="space-y-6">
-        <div class="space-y-3">
-          <h3 class="font-bold text-gray-800 text-sm">选择学科</h3>
-          <div class="flex flex-wrap gap-2">
+      <!-- 预览区域：展示原图，裁剪后在上方叠加显示裁剪子图列表 -->
+      <div
+        class="relative aspect-video rounded-[32px] bg-slate-50 border-2 border-dashed border-slate-100 overflow-hidden"
+      >
+        <!-- 原图预览（始终显示） -->
+        <ImageWithFallback
+          v-if="preview"
+          :src="preview"
+          alt="预览图片"
+          class="w-full h-full object-contain"
+        />
+        <!-- 初始状态：选择文件 -->
+        <template v-else>
+          <div class="absolute inset-0 flex flex-col items-center justify-center gap-4">
+            <div class="flex gap-6">
+              <label class="flex flex-col items-center gap-2 cursor-pointer active:scale-95 transition-transform">
+                <div class="w-16 h-16 rounded-[24px] bg-slate-900 text-white flex items-center justify-center shadow-lg shadow-slate-200">
+                  <Camera :size="28" />
+                </div>
+                <span class="text-[10px] font-black text-slate-400 tracking-widest">拍照录入</span>
+                <input type="file" accept="image/*" capture="environment" class="hidden" @change="handleFileChange" />
+              </label>
+              <label class="flex flex-col items-center gap-2 cursor-pointer active:scale-95 transition-transform">
+                <div class="w-16 h-16 rounded-[24px] bg-white border border-slate-100 text-slate-600 flex items-center justify-center shadow-sm">
+                  <ImageIcon :size="28" />
+                </div>
+                <span class="text-[10px] font-black text-slate-400 tracking-widest">相册选择</span>
+                <input type="file" accept="image/*" class="hidden" @change="handleFileChange" />
+              </label>
+            </div>
+          </div>
+        </template>
+
+        <div v-if="preview" class="absolute top-4 right-4 flex gap-2 z-20">
+          <!-- 裁剪按钮 -->
+          <button
+            class="bg-blue-600 text-white p-3 rounded-2xl shadow-sm active:scale-90 transition-all"
+            @click="openCropDialog"
+            title="开始裁剪"
+          >
+            <Scissors :size="18" />
+          </button>
+          <!-- 添加更多裁剪区域 -->
+          <button
+            v-if="cropAreas.length > 0"
+            class="bg-blue-500 text-white p-3 rounded-2xl shadow-sm active:scale-90 transition-all"
+            @click="openCropDialog"
+            title="添加更多题目"
+          >
+            <Plus :size="18" />
+          </button>
+          <!-- 清除所有 -->
+          <button
+            v-if="cropAreas.length > 0"
+            class="bg-white/80 backdrop-blur-md text-slate-900 p-3 rounded-2xl shadow-sm border border-slate-100 active:scale-90 transition-all"
+            @click="clearPreview"
+            title="清除所有"
+          >
+            <RotateCcw :size="18" />
+          </button>
+        </div>
+
+        <!-- 裁剪后：叠加显示裁剪子图列表 -->
+        <div v-if="cropAreas.length > 0" class="absolute inset-0 p-3 pt-16 overflow-y-auto bg-gradient-to-br from-slate-50/90 to-blue-50/90 z-10">
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-[10px] font-black text-blue-600 tracking-widest">已裁剪题目 ({{ cropAreas.length }})</h4>
+            <span class="text-[9px] text-slate-400 font-bold">点击 + 继续添加</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div
+              v-for="(crop, index) in cropAreas"
+              :key="index"
+              class="relative bg-white rounded-xl overflow-hidden border-2 border-blue-200 shadow-sm"
+            >
+              <img
+                :src="crop.previewUrl"
+                class="w-full h-24 object-contain bg-slate-50"
+                :alt="'第' + (index + 1) + '题'"
+              />
+              <div class="absolute top-1 left-1 bg-blue-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded">
+                第 {{ index + 1 }} 题
+              </div>
+              <button
+                class="absolute top-1 right-1 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center"
+                @click="removeCropArea(index)"
+              >
+                <Trash2 :size="10" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 表单选择 -->
+      <div class="space-y-8">
+        <div class="space-y-4">
+          <h3 class="text-[11px] font-black text-slate-400 tracking-widest leading-none px-1">选择对应学科</h3>
+          <div class="flex flex-wrap gap-3">
             <button
               v-for="s in subjects"
               :key="s"
-              class="px-6 py-2 rounded-full text-sm font-medium transition-all"
-              :class="subject === s ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-500'"
+              class="px-6 py-3 rounded-2xl text-xs font-black transition-all border"
+              :class="subject === s ? 'bg-slate-900 text-white border-slate-900 shadow-lg shadow-slate-200' : 'bg-white text-slate-400 border-slate-100'"
               @click="subject = s"
             >
               {{ s }}
@@ -126,14 +293,14 @@ async function handleUpload() {
           </div>
         </div>
 
-        <div class="space-y-3">
-          <h3 class="font-bold text-gray-800 text-sm">出现场景</h3>
-          <div class="flex flex-wrap gap-2">
+        <div class="space-y-4">
+          <h3 class="text-[11px] font-black text-slate-400 tracking-widest leading-none px-1">出现场景</h3>
+          <div class="flex flex-wrap gap-3">
             <button
               v-for="s in scenarios"
               :key="s"
-              class="px-6 py-2 rounded-full text-sm font-medium transition-all"
-              :class="scenario === s ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-500'"
+              class="px-6 py-3 rounded-2xl text-xs font-black transition-all border"
+              :class="scenario === s ? 'bg-slate-900 text-white border-slate-900 shadow-lg shadow-slate-200' : 'bg-white text-slate-400 border-slate-100'"
               @click="scenario = s"
             >
               {{ s }}
@@ -141,35 +308,46 @@ async function handleUpload() {
           </div>
         </div>
       </div>
-
-      <!-- Submit -->
-      <div class="pt-4">
-        <button
-          :disabled="isUploading || !preview"
-          class="w-full py-4 rounded-2xl font-bold flex items-center justify-center gap-2 shadow-lg transition-all disabled:cursor-not-allowed"
-          :class="preview ? 'bg-blue-600 text-white shadow-blue-200' : 'bg-gray-200 text-gray-400'"
-          @click="handleUpload"
-        >
-          <template v-if="isUploading">
-            <Loader2 class="animate-spin" :size="18" />
-            正在智能解析...
-          </template>
-          <template v-else>开始AI解析错题</template>
-        </button>
-      </div>
     </div>
 
-    <!-- AI 解析 Loading 弹窗 -->
+    <!-- 底部提交按钮 -->
+    <div class="fixed bottom-0 left-0 right-0 p-6 bg-white/80 backdrop-blur-xl border-t border-slate-50 z-20">
+      <button
+        :disabled="isUploading || !preview"
+        class="w-full py-5 rounded-[24px] font-black text-sm tracking-widest transition-all shadow-xl flex items-center justify-center gap-3"
+        :class="preview ? 'bg-blue-600 text-white shadow-blue-200 active:scale-95' : 'bg-slate-100 text-slate-300 shadow-none'"
+        @click="handleUpload"
+      >
+        <Loader2 v-if="isUploading" class="animate-spin" :size="18" />
+        <Check v-else :size="20" :stroke-width="3" />
+        {{ cropAreas.length > 0 ? `批量解析 (${cropAreas.length} 题)` : '开始智能解析' }}
+      </button>
+    </div>
+
+    <!-- 裁剪弹窗 -->
+    <CropDialog
+      v-model:visible="showCrop"
+      :src="preview"
+      @confirm="onCrop"
+      @cancel="showCrop = false"
+    />
+
+    <!-- 解析中状态弹窗 -->
     <transition name="fade">
-      <div v-if="isUploading" class="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-10">
-        <div class="bg-white rounded-3xl p-8 w-full max-w-xs text-center space-y-4">
+      <div
+        v-if="isUploading"
+        class="fixed inset-0 bg-slate-900/60 z-[110] flex items-center justify-center p-10 backdrop-blur-md"
+      >
+        <div class="bg-white rounded-[40px] p-10 w-full max-w-xs text-center space-y-6 shadow-2xl">
           <div class="relative w-20 h-20 mx-auto">
-            <Loader2 class="w-full h-full text-blue-600 animate-spin" />
-            <div class="absolute inset-0 flex items-center justify-center text-blue-600 font-bold text-xs uppercase">AI</div>
+            <Loader2 class="w-full h-full text-blue-600 animate-spin" :stroke-width="1" />
+            <div class="absolute inset-0 flex items-center justify-center text-slate-900 font-black text-xs">
+              智
+            </div>
           </div>
           <div>
-            <h4 class="font-bold text-lg">AI正在深度解析</h4>
-            <p class="text-gray-500 text-xs mt-1">正在识别题目、拆解知识点...</p>
+            <h4 class="font-black text-xl tracking-tighter italic">深度解析中</h4>
+            <p class="text-slate-400 text-[10px] font-bold tracking-widest mt-2">正在识别题目、拆解知识点...</p>
           </div>
         </div>
       </div>
