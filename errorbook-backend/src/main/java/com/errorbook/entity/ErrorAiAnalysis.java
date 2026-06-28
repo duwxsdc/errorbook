@@ -56,10 +56,10 @@ public class ErrorAiAnalysis {
     /** AI推理思考过程文本（开关开启时返回，前端"显示思考过程"区域展示） */
     private String thoughtProcess;
 
-    /** 使用的AI模型（英文标识，如 DeepSeek-V3.2） */
+    /** 使用的AI模型（英文标识，如 qwen3.7-plus-latest） */
     private String modelUsed;
 
-    /** 当前使用AI模型中文名称（前端展示用，如"京东 DeepSeek-V3.2"） */
+    /** 当前使用AI模型中文名称（前端展示用，如"阿里云百炼"） */
     private String modelDisplayName;
 
     /** OCR原始返回 */

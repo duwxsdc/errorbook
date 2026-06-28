@@ -195,6 +195,10 @@ public class MySpaceServiceImpl implements MySpaceService {
         if (!"居左".equals(config.getMottoTextAlign()) && !"居中".equals(config.getMottoTextAlign())) {
             config.setMottoTextAlign("居中");
         }
+        // dadTipFontSize 校验
+        if (!"小".equals(config.getDadTipFontSize()) && !"中".equals(config.getDadTipFontSize()) && !"大".equals(config.getDadTipFontSize())) {
+            config.setDadTipFontSize("中");
+        }
         // 布尔字段默认值保护
         if (config.getShowMotto() == null) {
             config.setShowMotto(defaultShowMotto);

@@ -73,7 +73,15 @@ public class AnalyzeServiceImpl implements AnalyzeService {
         // 解析失败则不创建错题记录，直接返回错误
         AiAnalysisService.AnalysisResult analysisResult;
         try {
-            analysisResult = aiAnalysisService.preAnalyze(req.getFileKey(), withThoughtProcess, ocrFileKey);
+            // 四期新增：如果用户传入了编辑后的 OCR 文本，则跳过 OCR 直接使用
+            if (req.getUserOcrText() != null && !req.getUserOcrText().isBlank()) {
+                log.info("[{}] 使用用户编辑的 OCR 文本，跳过 OCR 识别",
+                        RequestContext.REQUEST_ID.orElse("unknown"));
+                analysisResult = aiAnalysisService.preAnalyzeWithOcrText(
+                        req.getFileKey(), withThoughtProcess, req.getUserOcrText());
+            } else {
+                analysisResult = aiAnalysisService.preAnalyze(req.getFileKey(), withThoughtProcess, ocrFileKey);
+            }
         } catch (Exception e) {
             log.error("[{}] AI 分析失败: {}",
                     RequestContext.REQUEST_ID.orElse("unknown"), e.getMessage(), e);
@@ -93,8 +101,8 @@ public class AnalyzeServiceImpl implements AnalyzeService {
         q.setScenario(req.getScenario());
         q.setStatusCode(ErrorStatusConstant.UNMASTERED);
         q.setErrorTime(LocalDate.now());
+        q.setGrade(readUserGrade(userId));
         
-        // 构建标题格式：科目-错误类型-错误知识点-时间戳
         String title = buildTitle(req.getSubject(), analysisResult.errorType(), analysisResult.knowledge());
         q.setTitle(title);
         q.setOcrText(analysisResult.ocrText());
@@ -151,17 +159,34 @@ public class AnalyzeServiceImpl implements AnalyzeService {
     }
 
     /**
+     * 读取用户年级
+     */
+    private String readUserGrade(Long userId) {
+        try {
+            StuUser user = stuUserMapper.selectById(userId);
+            if (user == null) {
+                return "三年级";
+            }
+            return user.getGrade() != null ? user.getGrade() : "三年级";
+        } catch (Exception e) {
+            log.warn("[{}] 读取用户年级失败 userId={}: {}",
+                    RequestContext.REQUEST_ID.orElse("unknown"), userId, e.getMessage());
+            return "三年级";
+        }
+    }
+
+    /**
      * 构建错题标题，格式：科目-错误类型-错误知识点-时间戳
-     * 例如：数学-计算粗心-应用题-2026062815230101
+     * 例如：数学-计算粗心-应用题-20260628152301
      */
     private String buildTitle(String subject, String errorType, String knowledge) {
         String safeSubject = (subject == null || subject.isBlank()) ? "未分类" : subject;
         String safeErrorType = (errorType == null || errorType.isBlank()) ? "未分类" : errorType;
         String safeKnowledge = (knowledge == null || knowledge.isBlank()) ? "未分类" : knowledge;
-        
-        // 时间戳格式：yyyyMMddHHmmssSS（年月日时分秒毫秒）
+
+        // 时间戳格式：yyyyMMddHHmmss（14位：年月日时分秒）
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
-        String timestamp = now.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmssSS"));
+        String timestamp = now.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         
         return String.format("%s-%s-%s-%s", safeSubject, safeErrorType, safeKnowledge, timestamp);
     }

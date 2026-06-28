@@ -178,7 +178,8 @@ onBeforeUnmount(() => {
             <h3 class="font-bold text-sm text-gray-800">各学科错题分布</h3>
             <button class="text-gray-300"><Info :size="16" /></button>
           </div>
-          <div ref="barChartEl" class="h-48 w-full"></div>
+          <EmptyState v-if="barData.length === 0 || barData.every(d => d.count === 0)" description="暂无学科分布数据" />
+          <div v-else ref="barChartEl" class="h-48 w-full"></div>
         </section>
 
         <!-- Weak Points Ranking -->
@@ -213,8 +214,9 @@ onBeforeUnmount(() => {
         <!-- New Question Trend -->
         <section class="bg-white p-5 rounded-[24px] shadow-sm space-y-4">
           <h3 class="font-bold text-sm text-gray-800">近期错题新增趋势</h3>
-          <div ref="lineChartEl" class="h-40 w-full"></div>
-          <p class="text-[10px] text-center text-gray-400 italic">✨ 数据显示，孩子最近一周错题量正在稳步下降哦！</p>
+          <EmptyState v-if="trendData.length === 0 || trendData.every(d => d.count === 0)" description="暂无趋势数据" />
+          <div v-else ref="lineChartEl" class="h-40 w-full"></div>
+          <p v-if="trendData.length > 0 && trendData.some(d => d.count > 0)" class="text-[10px] text-center text-gray-400 italic">✨ 数据显示，孩子最近一周错题量正在稳步下降哦！</p>
         </section>
       </template>
     </div>

@@ -11,15 +11,22 @@ export function uploadImage(file) {
   })
 }
 
-// 触发错题分析：创建错题 + OCR + AI 解析 + 生成复习任务，返回 {questionId}
-// cropArea 可选：{ x, y, width, height } 像素坐标，仅裁剪区域送 OCR
-export function analyzeQuestion({ fileKey, subject, scenario, cropArea }) {
+// 仅执行OCR识别(用于OCR确认环节)
+export function ocrOnly(fileKey, ocrFileKey) {
+  return request.post('/api/v1/questions/ocr-only', { fileKey, ocrFileKey })
+}
+
+// 触发错题分析:创建错题 + OCR + AI 解析 + 生成复习任务,返回 {questionId}
+// cropArea 可选:{ x, y, width, height } 像素坐标,仅裁剪区域送 OCR
+// userOcrText 可选:用户编辑后的OCR文本(用于OCR确认环节)
+export function analyzeQuestion({ fileKey, subject, scenario, cropArea, userOcrText }) {
   const config = useConfigStore()
   return request.post('/api/v1/questions/analyze', { 
     fileKey, 
     subject, 
     scenario, 
     cropArea,
-    withThoughtProcess: config.showAiThought
+    withThoughtProcess: config.showAiThought,
+    userOcrText
   })
 }

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast } from 'vant'
+import { dadTip } from '../utils/dadTip'
 import {
   Sparkles,
   AlertCircle,
@@ -70,7 +70,8 @@ function levelLabel(code) {
 // 完整时间格式化：年.月.日 时:分:秒（与原型一致使用点分隔）
 function formatTime(t) {
   if (!t) return ''
-  const d = new Date(String(t).replace(/-/g, '/'))
+  const normalized = String(t).replace(/-/g, '/').replace('T', ' ')
+  const d = new Date(normalized)
   if (isNaN(d.getTime())) return t
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
@@ -116,7 +117,7 @@ async function handleStatus(code) {
   try {
     await updateStatus(route.params.id, code)
     if (detail.value) detail.value.statusCode = code
-    showToast('状态已更新')
+    dadTip('状态已更新', { type: 'success' })
   } catch (e) {
     if (detail.value) currentStatus.value = detail.value.statusCode || 'UNMASTERED'
   }
@@ -127,7 +128,7 @@ async function handleExport() {
   try {
     const blob = await exportPdf(route.params.id)
     downloadBlob(blob, `错题解析报告-${route.params.id}.pdf`)
-    showToast('导出成功')
+    dadTip('导出成功', { type: 'success' })
   } catch (e) {
     // 响应拦截器已 Toast
   }
@@ -140,7 +141,7 @@ const isArchived = computed(() => !!detail.value?.archived)
 async function handleRetryAnalyze() {
   try {
     await retryAnalyze(route.params.id)
-    showToast('解析已触发，请稍后刷新查看结果')
+    dadTip('解析已触发，请稍后刷新查看结果', { type: 'info' })
   } catch (e) {
     // 响应拦截器已 Toast
   }
@@ -150,7 +151,7 @@ async function handleRetryAnalyze() {
 async function handleUnarchive() {
   try {
     await unarchiveQuestion(route.params.id)
-    showToast('已取消归档')
+    dadTip('已取消归档', { type: 'success' })
     detail.value.archived = 0
   } catch (e) {
     // 响应拦截器已 Toast

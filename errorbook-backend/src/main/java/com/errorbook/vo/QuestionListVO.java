@@ -44,4 +44,7 @@ public class QuestionListVO {
 
     /** 录入时间（完整 年-月-日 时:分:秒，二期新增，匹配原型时间格式） */
     private LocalDateTime createTime;
+
+    /** 年级（四期新增） */
+    private String grade;
 }

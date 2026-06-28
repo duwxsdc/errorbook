@@ -10,14 +10,17 @@ import {
   RotateCcw,
   Plus,
   Trash2,
+  Edit3,
 } from 'lucide-vue-next'
-import { showToast } from 'vant'
-import { uploadImage, analyzeQuestion } from '../api/upload'
+import { dadTip } from '../utils/dadTip'
+import { uploadImage, analyzeQuestion, ocrOnly } from '../api/upload'
+import { useConfigStore } from '../stores/config'
 import ImageWithFallback from '../components/ImageWithFallback.vue'
 import GlobalBack from '../components/GlobalBack.vue'
 import CropDialog from '../components/CropDialog.vue'
 
 const router = useRouter()
+const config = useConfigStore()
 
 const subjects = ['语文', '数学', '英语', '科学']
 const scenarios = ['日常作业', '单元试卷', '随堂练习']
@@ -35,6 +38,12 @@ const showCrop = ref(false)
 const cropAreas = ref([])
 // 解析结果列表
 const parsedQuestions = ref([])
+
+// OCR确认环节状态
+const showOcrConfirm = ref(false)
+const ocrText = ref('')
+const currentFileKey = ref('')
+const currentCropArea = ref(null)
 
 // 计算属性：是否有已添加的裁剪区域
 const hasCropAreas = computed(() => cropAreas.value.length > 0)
@@ -78,7 +87,7 @@ function onCrop(payload) {
     previewUrl: payload.previewUrl,
   }
   cropAreas.value.push(newCrop)
-  showToast(`已添加第 ${cropAreas.value.length} 道题目`)
+  dadTip(`已添加第 ${cropAreas.value.length} 道题目`)
 }
 
 // 删除指定裁剪区域
@@ -89,7 +98,7 @@ function removeCropArea(index) {
 // 批量提交：依次解析所有裁剪区域
 async function handleUpload() {
   if (!selectedFile.value) {
-    showToast('请先上传错题图片')
+    dadTip('请先上传错题图片', { type: 'warning' })
     return
   }
   
@@ -101,12 +110,23 @@ async function handleUpload() {
     const uploadRes = await uploadImage(selectedFile.value)
     const fileKey = uploadRes?.fileKey
     if (!fileKey) {
-      showToast('文件上传失败')
+      dadTip('文件上传失败', { type: 'error' })
       return
     }
     
     // 如果没有裁剪区域，整图解析
     if (cropAreas.value.length === 0) {
+      // OCR确认环节：先执行OCR，让用户确认
+      if (config.requireOcrConfirm) {
+        currentFileKey.value = fileKey
+        currentCropArea.value = null
+        const ocrRes = await ocrOnly(fileKey, null)
+        ocrText.value = ocrRes?.ocrText || ''
+        showOcrConfirm.value = true
+        isUploading.value = false
+        return
+      }
+      
       const analyzeRes = await analyzeQuestion({
         fileKey,
         subject: subject.value,
@@ -115,15 +135,15 @@ async function handleUpload() {
       })
       const questionId = analyzeRes?.questionId
       if (questionId) {
-        showToast({ message: '解析完成', position: 'bottom' })
+        dadTip('解析完成', { type: 'success' })
         router.replace(`/detail/${questionId}`)
       } else {
-        showToast('解析未返回结果')
+        dadTip('解析未返回结果', { type: 'warning' })
       }
       return
     }
     
-    // 依次解析每道题目
+    // 多题目批量解析：暂不支持OCR确认（直接解析）
     for (let i = 0; i < cropAreas.value.length; i++) {
       const crop = cropAreas.value[i]
       try {
@@ -156,7 +176,7 @@ async function handleUpload() {
     }
     
     const successCount = parsedQuestions.value.filter(q => q.success).length
-    showToast({ message: `成功解析 ${successCount}/${cropAreas.value.length} 道题目`, position: 'bottom' })
+    dadTip(`成功解析 ${successCount}/${cropAreas.value.length} 道题目`, { type: 'success' })
     
     // 跳转到第一道成功的题目详情
     const firstSuccess = parsedQuestions.value.find(q => q.success)
@@ -168,6 +188,41 @@ async function handleUpload() {
   } finally {
     isUploading.value = false
   }
+}
+
+// OCR确认后提交分析
+async function confirmOcrAndAnalyze() {
+  showOcrConfirm.value = false
+  isUploading.value = true
+  
+  try {
+    const analyzeRes = await analyzeQuestion({
+      fileKey: currentFileKey.value,
+      subject: subject.value,
+      scenario: scenario.value,
+      cropArea: currentCropArea.value,
+      userOcrText: ocrText.value,
+    })
+    const questionId = analyzeRes?.questionId
+    if (questionId) {
+      dadTip('解析完成', { type: 'success' })
+      router.replace(`/detail/${questionId}`)
+    } else {
+      dadTip('解析未返回结果', { type: 'warning' })
+    }
+  } catch (e) {
+    // 响应拦截器已统一 Toast
+  } finally {
+    isUploading.value = false
+  }
+}
+
+// 取消OCR确认
+function cancelOcrConfirm() {
+  showOcrConfirm.value = false
+  ocrText.value = ''
+  currentFileKey.value = ''
+  currentCropArea.value = null
 }
 </script>
 
@@ -348,6 +403,50 @@ async function handleUpload() {
           <div>
             <h4 class="font-black text-xl tracking-tighter italic">深度解析中</h4>
             <p class="text-slate-400 text-[10px] font-bold tracking-widest mt-2">正在识别题目、拆解知识点...</p>
+          </div>
+        </div>
+      </div>
+    </transition>
+
+    <!-- OCR确认弹窗 -->
+    <transition name="fade">
+      <div
+        v-if="showOcrConfirm"
+        class="fixed inset-0 bg-slate-900/60 z-[120] flex items-center justify-center p-6 backdrop-blur-md"
+      >
+        <div class="bg-white rounded-[32px] p-8 w-full max-w-md space-y-6 shadow-2xl">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
+              <Edit3 :size="20" class="text-white" />
+            </div>
+            <div>
+              <h3 class="font-black text-lg text-slate-900">确认识别文本</h3>
+              <p class="text-[10px] text-slate-400 font-bold">请检查并修正OCR识别结果</p>
+            </div>
+          </div>
+          
+          <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+            <textarea
+              v-model="ocrText"
+              rows="8"
+              class="w-full bg-transparent text-sm text-slate-700 font-medium leading-relaxed resize-none focus:outline-none"
+              placeholder="识别文本..."
+            />
+          </div>
+          
+          <div class="flex gap-3">
+            <button
+              class="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-black tracking-widest text-[11px] active:scale-95 transition-all"
+              @click="cancelOcrConfirm"
+            >
+              取消
+            </button>
+            <button
+              class="flex-1 py-4 bg-blue-600 text-white rounded-2xl font-black tracking-widest text-[11px] shadow-lg shadow-blue-200 active:scale-95 transition-all"
+              @click="confirmOcrAndAnalyze"
+            >
+              确认并解析
+            </button>
           </div>
         </div>
       </div>

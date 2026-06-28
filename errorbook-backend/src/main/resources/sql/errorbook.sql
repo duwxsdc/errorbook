@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS `stu_user` (
   `deleted` TINYINT DEFAULT 0,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学生用户表';
-INSERT INTO `stu_user`(`id`,`name`,`grade`) VALUES (1,'小明','三年级') ON DUPLICATE KEY UPDATE `name`=`name`;
+INSERT INTO `stu_user`(`id`,`name`,`grade`,`avatar_url`) VALUES (1,'杜博容','三年级','/file/local/avatar.jpg') ON DUPLICATE KEY UPDATE `name`=`name`;
 
 -- 2. 错题表
 CREATE TABLE IF NOT EXISTS `error_question` (
@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS `error_question` (
   `ocr_text` TEXT COMMENT 'OCR识别题干文本',
   `title` VARCHAR(255) DEFAULT NULL COMMENT '错题标题(从内容提取或AI生成)',
   `subject` VARCHAR(20) NOT NULL COMMENT '学科: 语文/数学/英语/科学',
+  `grade` VARCHAR(20) DEFAULT NULL COMMENT '年级（创建时从用户配置继承）',
   `scenario` VARCHAR(30) DEFAULT NULL COMMENT '场景: 日常作业/单元试卷/随堂练习',
   `error_type` VARCHAR(50) DEFAULT NULL COMMENT '错误类型(粗心计算/概念不清/审题失误/思路缺失)',
   `status_code` VARCHAR(20) NOT NULL DEFAULT 'UNMASTERED' COMMENT '状态码: UNMASTERED/REVIEWING/MASTERED/REPEAT',

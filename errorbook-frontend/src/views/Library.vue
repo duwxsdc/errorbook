@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import {
   Search,
   Download,
@@ -10,7 +10,7 @@ import {
   AlertCircle,
   X,
 } from 'lucide-vue-next'
-import { showConfirmDialog, showToast } from 'vant'
+import { dadTip, dadConfirm } from '../utils/dadTip'
 import {
   getQuestions,
   batchExportPdf,
@@ -29,8 +29,11 @@ import ErrorTypeTag from '../components/ErrorTypeTag.vue'
 import { cleanLatex } from '../utils/latexClean'
 
 const router = useRouter()
+const route = useRoute()
 
 const subjects = ['全部', '数学', '语文', '英语', '科学']
+// 年级筛选选项
+const grades = ['全部', '一年级', '二年级', '三年级', '四年级', '五年级', '六年级']
 // 熟练度下拉选项
 const proficiencies = ['全部', '未掌握', '已复习', '已完全掌握', '反复错题']
 // 年月下拉选项（简单生成本月及近 6 个月）
@@ -45,11 +48,12 @@ const months = computed(() => {
 })
 
 const activeTab = ref('全部')
+const activeGrade = ref('全部')
 const activeProficiency = ref('全部')
 const activeMonth = ref('全部')
 const isBatchMode = ref(false)
 const selectedItems = ref([])
-const showArchived = ref(false)
+const showArchived = ref(true)
 const showDeleteHint = ref(false)
 
 const keyword = ref('')
@@ -88,7 +92,8 @@ function levelCode(label) {
 // 完整时间格式化：年-月-日 时:分:秒
 function formatTime(t) {
   if (!t) return ''
-  const d = new Date(String(t).replace(/-/g, '/'))
+  const normalized = String(t).replace(/-/g, '/').replace('T', ' ')
+  const d = new Date(normalized)
   if (isNaN(d.getTime())) return t
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
@@ -124,8 +129,9 @@ async function fetchList() {
   try {
     const res = await getQuestions({
       subject: currentSubject.value,
+      grade: activeGrade.value === '全部' ? '' : activeGrade.value,
       keyword: keyword.value,
-      proficiency: levelCode(activeProficiency.value),
+      statusCode: levelCode(activeProficiency.value),
       month: activeMonth.value === '全部' ? '' : activeMonth.value,
       showArchived: showArchived.value,
       page: page.value,
@@ -148,7 +154,7 @@ watch(keyword, () => {
   }, 400)
 })
 
-watch([activeTab, activeProficiency, activeMonth, showArchived], () => {
+watch([activeTab, activeGrade, activeProficiency, activeMonth, showArchived], () => {
   page.value = 1
   fetchList()
 })
@@ -164,12 +170,12 @@ function onCardClick(q) {
 // 批量归档
 async function handleBatchArchive() {
   if (selectedItems.value.length === 0) {
-    showToast('请先选择错题')
+    dadTip('请先选择错题', { type: 'warning' })
     return
   }
   try {
     await Promise.all(selectedItems.value.map((id) => archiveQuestion(id)))
-    showToast('归档成功')
+    dadTip('归档成功', { type: 'success' })
     selectedItems.value = []
     fetchList()
   } catch (e) {
@@ -180,13 +186,13 @@ async function handleBatchArchive() {
 // 批量导出 PDF
 async function handleBatchExport() {
   if (selectedItems.value.length === 0) {
-    showToast('请先选择错题')
+    dadTip('请先选择错题', { type: 'warning' })
     return
   }
   try {
     const blob = await batchExportPdf(selectedItems.value)
     downloadBlob(blob, '错题导出.pdf')
-    showToast('导出成功')
+    dadTip('导出成功', { type: 'success' })
   } catch (e) {
     // 响应拦截器已 Toast
   }
@@ -195,7 +201,7 @@ async function handleBatchExport() {
 // 批量删除：含归档条目则弹提示，不执行
 async function handleBatchDelete() {
   if (selectedItems.value.length === 0) {
-    showToast('请先选择错题')
+    dadTip('请先选择错题', { type: 'warning' })
     return
   }
   if (hasArchivedSelected.value) {
@@ -204,12 +210,9 @@ async function handleBatchDelete() {
     return
   }
   try {
-    await showConfirmDialog({
-      title: '确认删除',
-      message: `确认删除选中的 ${selectedItems.value.length} 道错题？`,
-    })
+    await dadConfirm(`确认删除选中的 ${selectedItems.value.length} 道错题？`, { title: '确认删除' })
     await batchDelete(selectedItems.value)
-    showToast('删除成功')
+    dadTip('删除成功', { type: 'success' })
     selectedItems.value = []
     fetchList()
   } catch (e) {
@@ -217,7 +220,23 @@ async function handleBatchDelete() {
   }
 }
 
-onMounted(fetchList)
+onMounted(() => {
+  // 读取 URL 查询参数（从个人中心统计卡片跳转）
+  const proficiencyParam = route.query.proficiency
+  if (proficiencyParam && typeof proficiencyParam === 'string') {
+    const codeToLabel = {
+      UNMASTERED: '未掌握',
+      REVIEWING: '已复习',
+      MASTERED: '已完全掌握',
+      REPEAT: '反复错题',
+    }
+    const label = codeToLabel[proficiencyParam.toUpperCase()]
+    if (label) {
+      activeProficiency.value = label
+    }
+  }
+  fetchList()
+})
 </script>
 
 <template>
@@ -271,8 +290,14 @@ onMounted(fetchList)
         </button>
       </div>
 
-      <!-- 熟练度 + 年月下拉筛选 -->
+      <!-- 年级 + 熟练度 + 年月下拉筛选 -->
       <div class="flex gap-3">
+        <select
+          v-model="activeGrade"
+          class="flex-1 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-[10px] font-bold text-slate-600"
+        >
+          <option v-for="g in grades" :key="g" :value="g">年级：{{ g }}</option>
+        </select>
         <select
           v-model="activeProficiency"
           class="flex-1 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-[10px] font-bold text-slate-600"
@@ -328,6 +353,12 @@ onMounted(fetchList)
             <div class="flex justify-between items-center">
               <div class="flex items-center gap-2">
                 <SubjectTag :subject="q.subject" />
+                <span
+                  v-if="q.grade"
+                  class="text-[9px] font-black px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-lg tracking-tighter"
+                >
+                  {{ q.grade }}
+                </span>
                 <ProficiencyTag :level="levelLabel(q.statusCode)" />
               </div>
               <span

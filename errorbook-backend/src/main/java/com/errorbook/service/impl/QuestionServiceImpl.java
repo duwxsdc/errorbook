@@ -244,10 +244,26 @@ public class QuestionServiceImpl implements QuestionService {
         if (req.getStatusCode() != null && !req.getStatusCode().isBlank()) {
             wrapper.eq(ErrorQuestion::getStatusCode, req.getStatusCode());
         }
+        if (req.getGrade() != null && !req.getGrade().isBlank()) {
+            wrapper.eq(ErrorQuestion::getGrade, req.getGrade());
+        }
         if (req.getKeyword() != null && !req.getKeyword().isBlank()) {
             String kw = req.getKeyword().trim();
             wrapper.and(w -> w.like(ErrorQuestion::getTitle, kw)
                     .or().like(ErrorQuestion::getOcrText, kw));
+        }
+        // 月份筛选（yyyy-MM）
+        if (req.getMonth() != null && !req.getMonth().isBlank()) {
+            String month = req.getMonth().trim();
+            try {
+                java.time.YearMonth ym = java.time.YearMonth.parse(month);
+                LocalDate monthStart = ym.atDay(1);
+                LocalDate monthEnd = ym.atEndOfMonth();
+                wrapper.ge(ErrorQuestion::getErrorTime, monthStart);
+                wrapper.le(ErrorQuestion::getErrorTime, monthEnd);
+            } catch (Exception e) {
+                log.warn("[查询] 月份格式无效: {}", month);
+            }
         }
         LocalDate startDate = parseDate(req.getStartDate());
         LocalDate endDate = parseDate(req.getEndDate());
@@ -279,6 +295,7 @@ public class QuestionServiceImpl implements QuestionService {
             vo.setErrorType(q.getErrorType());
             vo.setArchived(q.getArchived() == null ? 0 : q.getArchived());
             vo.setCreateTime(q.getCreateTime());
+            vo.setGrade(q.getGrade());
             ErrorStatus st = statusMap.get(q.getStatusCode());
             if (st != null) {
                 vo.setStatusName(st.getStatusName());

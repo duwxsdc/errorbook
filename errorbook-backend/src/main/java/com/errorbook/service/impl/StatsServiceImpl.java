@@ -149,8 +149,8 @@ public class StatsServiceImpl implements StatsService {
             long count = questionMapper.selectCount(
                     new LambdaQueryWrapper<ErrorQuestion>()
                             .eq(ErrorQuestion::getUserId, userId)
-                            .ge(ErrorQuestion::getErrorTime, day.atStartOfDay())
-                            .lt(ErrorQuestion::getErrorTime, nextDay.atStartOfDay())
+                            .ge(ErrorQuestion::getErrorTime, day)
+                            .lt(ErrorQuestion::getErrorTime, nextDay)
             );
             result.add(new TrendVO(day.format(DAY_FMT), count));
         }

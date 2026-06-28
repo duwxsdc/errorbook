@@ -8,9 +8,9 @@ export const useConfigStore = defineStore('config', {
     // 是否已加载过一次
     loaded: false,
     // 学生信息
-    name: '小小学员',
+    name: '杜博容',
     grade: '三年级',
-    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Felix',
+    avatar: '/file/local/avatar.jpg',
     // 统计数据
     totalQuestions: 0,
     pendingReview: 0,
@@ -21,8 +21,12 @@ export const useConfigStore = defineStore('config', {
     customMottos: ['好好学习，天天向上', '书山有路勤为径'],
     mottoFontSize: '适中', // 小字 / 适中
     mottoTextAlign: '居中', // 居左 / 居中
+    // 爸爸提示字体大小
+    dadTipFontSize: '中', // 小 / 中 / 大
     // AI 思考开关
     showAiThought: false,
+    // OCR确认开关（默认开启）
+    requireOcrConfirm: true,
     // 当前展示的名言文本
     currentMotto: '书山有路勤为径，学海无涯苦作舟。',
   }),
@@ -53,7 +57,9 @@ export const useConfigStore = defineStore('config', {
         if (Array.isArray(cfg.customMottos)) this.customMottos = cfg.customMottos
         if (cfg.mottoFontSize) this.mottoFontSize = cfg.mottoFontSize
         if (cfg.mottoTextAlign) this.mottoTextAlign = cfg.mottoTextAlign
+        if (cfg.dadTipFontSize) this.dadTipFontSize = cfg.dadTipFontSize
         if (cfg.showAiThought !== undefined) this.showAiThought = !!cfg.showAiThought
+        if (cfg.requireOcrConfirm !== undefined) this.requireOcrConfirm = !!cfg.requireOcrConfirm
         this.loaded = true
         // 加载完成后异步刷新名言
         this.refreshMotto()
@@ -84,7 +90,9 @@ export const useConfigStore = defineStore('config', {
         customMottos: this.customMottos,
         mottoFontSize: this.mottoFontSize,
         mottoTextAlign: this.mottoTextAlign,
+        dadTipFontSize: this.dadTipFontSize,
         showAiThought: this.showAiThought,
+        requireOcrConfirm: this.requireOcrConfirm,
       }
       try {
         await apiUpdateConfig(cfg)
@@ -103,7 +111,28 @@ export const useConfigStore = defineStore('config', {
         customMottos: this.customMottos,
         mottoFontSize: this.mottoFontSize,
         mottoTextAlign: this.mottoTextAlign,
+        dadTipFontSize: this.dadTipFontSize,
         showAiThought: this.showAiThought,
+        requireOcrConfirm: this.requireOcrConfirm,
+      }
+      try {
+        await apiUpdateConfig(cfg)
+      } catch (e) {
+        console.warn('保存配置失败', e)
+      }
+    },
+    // 切换 OCR 确认开关
+    async toggleOcrConfirm(val) {
+      this.requireOcrConfirm = val
+      const cfg = {
+        showMotto: this.showMotto,
+        mottoMode: this.mottoMode,
+        customMottos: this.customMottos,
+        mottoFontSize: this.mottoFontSize,
+        mottoTextAlign: this.mottoTextAlign,
+        dadTipFontSize: this.dadTipFontSize,
+        showAiThought: this.showAiThought,
+        requireOcrConfirm: this.requireOcrConfirm,
       }
       try {
         await apiUpdateConfig(cfg)

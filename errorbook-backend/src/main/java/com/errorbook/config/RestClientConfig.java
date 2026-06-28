@@ -8,7 +8,7 @@ import org.springframework.web.client.RestClient;
 
 /**
  * RestClient 配置类
- * <p>提供 prototype 作用域的 RestClient.Builder，供各 AI 客户端（QwenOcrClient / JdDeepSeekClient / AliyunQwenClient）
+ * <p>提供 prototype 作用域的 RestClient.Builder，供各 AI 客户端（QwenOcrClient / AliyunQwenClient）
  * 各自注入并按需定制 baseUrl / header / 超时。</p>
  * <p>统一使用 Spring6 RestClient，禁用 OkHttp / RestTemplate。</p>
  */

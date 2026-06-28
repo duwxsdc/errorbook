@@ -8,6 +8,7 @@ import lombok.Data;
  * 错题分析请求 DTO
  * <p>上传图片后调用 /questions/analyze 触发 OCR + AI 解析。</p>
  * <p>二期新增：cropArea 裁剪区域，仅裁剪区域送入 OCR，原始图片保留存档。</p>
+ * <p>四期新增：userOcrText 用户编辑的 OCR 文本，用于 OCR 确认环节。</p>
  */
 @Data
 public class AnalyzeRequest {
@@ -28,4 +29,7 @@ public class AnalyzeRequest {
 
     /** 是否显示思考过程（从个人空间设置传递） */
     private Boolean withThoughtProcess = false;
+
+    /** 用户编辑的 OCR 文本（四期新增，用于 OCR 确认环节） */
+    private String userOcrText;
 }

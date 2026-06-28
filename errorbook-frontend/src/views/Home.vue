@@ -41,8 +41,9 @@ const todayNewPadded = computed(() => String(summary.value.todayNewCount ?? 0).p
 // 完整时间格式化：年-月-日 时:分:秒
 function formatTime(t) {
   if (!t) return ''
-  // 兼容 "2026-06-28 14:30:05" 与 ISO
-  const d = new Date(t.replace(/-/g, '/'))
+  // 兼容 "2026-06-28 14:30:05"、"2026-06-28T19:56:28" 与 ISO
+  const normalized = String(t).replace(/-/g, '/').replace('T', ' ')
+  const d = new Date(normalized)
   if (isNaN(d.getTime())) return t
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`

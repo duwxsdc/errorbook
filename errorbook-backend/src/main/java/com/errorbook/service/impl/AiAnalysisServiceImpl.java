@@ -18,7 +18,6 @@ import com.errorbook.storage.StorageService;
 import com.errorbook.util.AliyunQwenClient;
 import com.errorbook.util.EbbinghausUtil;
 import com.errorbook.util.ImagePreprocessUtil;
-import com.errorbook.util.JdDeepSeekClient;
 import com.errorbook.util.JsonUtil;
 import com.errorbook.util.QwenOcrClient;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +35,7 @@ import java.util.concurrent.StructuredTaskScope;
 /**
  * AI 分析编排服务实现
  * <p>JDK21 预览特性 StructuredTaskScope.ShutdownOnFailure 实现 OCR + 知识点字典并行加载；
- * 三层降级：JD DeepSeek 主力 → Aliyun Qwen 兜底 → best-effort 接受。</p>
+ * 阿里云百炼解析 → 校验知识点 → best-effort 兜底接受。</p>
  */
 @Slf4j
 @Service
@@ -48,7 +47,6 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
     private final ReviewTaskMapper reviewTaskMapper;
     private final StorageService storageService;
     private final QwenOcrClient ocrClient;
-    private final JdDeepSeekClient jdClient;
     private final AliyunQwenClient aliyunClient;
     private final KnowledgeService knowledgeService;
     private final ImagePreprocessUtil imagePreprocessUtil;
@@ -96,28 +94,16 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
             throw new BizException("OCR 无法识别题目内容，请重新拍摄");
         }
 
-        // 5. 调用阿里云百炼主力解析，校验失败则降级京东云 DeepSeek
+        // 5. 调用阿里云百炼解析
         AiAnalysisService.AnalysisResult result = null;
         try {
             String content = aliyunClient.analyze(ocrText, "", withThoughtProcess);
-            result = parseAndValidateRecord(content, knowledgeList, true);
+            result = parseAndValidateRecord(content, knowledgeList);
             if (result != null) {
                 log.info("[{}] 预分析阿里云百炼解析成功 (思考过程={})", rid, withThoughtProcess);
             }
         } catch (Exception e) {
-            log.warn("[{}] 预分析阿里云百炼调用异常，准备降级京东云: {}", rid, e.getMessage());
-        }
-
-        if (result == null) {
-            try {
-                String content = jdClient.analyze(ocrText, "", withThoughtProcess);
-                result = parseAndValidateRecord(content, knowledgeList, false);
-                if (result != null) {
-                    log.info("[{}] 预分析京东云降级解析成功 (思考过程={})", rid, withThoughtProcess);
-                }
-            } catch (Exception e) {
-                log.warn("[{}] 预分析京东云调用异常: {}", rid, e.getMessage());
-            }
+            log.warn("[{}] 预分析阿里云百炼调用异常: {}", rid, e.getMessage());
         }
 
         // 6. 预分析不启用 best-effort 兜底，解析失败直接返回错误
@@ -218,6 +204,91 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         log.info("[{}] 错题 {} 分析结果保存完成", rid, questionId);
     }
 
+    @Override
+    public String ocrOnly(String fileKey, String ocrFileKey) {
+        long start = System.currentTimeMillis();
+        String rid = RequestContext.REQUEST_ID.orElse("unknown");
+
+        // 1. 读取图片字节：优先使用 ocrFileKey（裁剪后图像），否则回退 fileKey
+        String ocrKey = (ocrFileKey != null && !ocrFileKey.isBlank()) ? ocrFileKey : fileKey;
+        byte[] imageBytes = readImageBytes(ocrKey, rid);
+        if (imageBytes == null) {
+            throw new BizException("图片不存在或读取失败: " + ocrKey);
+        }
+
+        // 2. 图片预处理（灰度+二值化+裁剪），失败回退原图
+        byte[] processed = imagePreprocessUtil.preprocess(imageBytes);
+        log.info("[{}] OCR-only 图片预处理完成 原始 {} 字节 → 预处理 {} 字节",
+                rid, imageBytes.length, processed.length);
+
+        // 3. 执行 OCR
+        String ocrText = ocrClient.recognize(processed, "image/png");
+        if (ocrText == null) {
+            ocrText = "";
+        }
+        log.info("[{}] OCR-only 完成 文本长度 {} 耗时 {}ms",
+                rid, ocrText.length(), System.currentTimeMillis() - start);
+
+        return ocrText;
+    }
+
+    @Override
+    public AnalysisResult preAnalyzeWithOcrText(String fileKey, boolean withThoughtProcess, String userOcrText) {
+        long start = System.currentTimeMillis();
+        String rid = RequestContext.REQUEST_ID.orElse("unknown");
+
+        log.info("[{}] 使用用户编辑的 OCR 文本进行预分析 文本长度 {}", rid, userOcrText.length());
+
+        // 1. 直接使用用户提供的 OCR 文本，跳过识别步骤
+        String ocrText = userOcrText;
+
+        // 2. 提取标题
+        String title = extractTitle(ocrText);
+        if (title == null || title.isBlank() || "未识别".equals(title)) {
+            throw new BizException("OCR 文本无法提取标题，请检查输入内容");
+        }
+
+        // 3. 加载知识点字典
+        List<KnowledgeDict> knowledgeList = knowledgeService.listAll();
+        log.info("[{}] 加载知识点字典完成 共 {} 条", rid, knowledgeList.size());
+
+        // 4. 调用阿里云百炼解析
+        AiAnalysisService.AnalysisResult result = null;
+        try {
+            String content = aliyunClient.analyze(ocrText, "", withThoughtProcess);
+            result = parseAndValidateRecord(content, knowledgeList);
+            if (result != null) {
+                log.info("[{}] 预分析（用户OCR文本）阿里云百炼解析成功 (思考过程={})", rid, withThoughtProcess);
+            }
+        } catch (Exception e) {
+            log.warn("[{}] 预分析（用户OCR文本）阿里云百炼调用异常: {}", rid, e.getMessage());
+        }
+
+        // 5. 预分析不启用 best-effort 兜底，解析失败直接返回错误
+        if (result == null) {
+            throw new BizException("AI 解析失败，无法识别题目内容");
+        }
+
+        log.info("[{}] 预分析（用户OCR文本）完成 总耗时 {}ms", rid, System.currentTimeMillis() - start);
+        return new AnalysisResult(
+                title,
+                ocrText,
+                result.knowledge(),
+                result.knowledgeConcept(),
+                result.errorType(),
+                result.errorRootCause(),
+                result.errorAnalysis(),
+                result.correctAnswer(),
+                JsonUtil.toJson(result.solveSteps()),
+                result.tip(),
+                result.summary(),
+                result.similarQuestions(),
+                result.thoughtProcess(),
+                result.modelUsed(),
+                result.modelDisplayName()
+        );
+    }
+
     /** best-effort 兜底模型标识 */
     private static final String MODEL_FALLBACK = "fallback-empty";
 
@@ -278,11 +349,11 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         q.setTitle(extractTitle(ocrText));
         questionMapper.updateById(q);
 
-        // 5. 调用阿里云百炼主力解析，校验失败则降级京东云 DeepSeek
+        // 5. 调用阿里云百炼解析
         InternalAnalysisResult result = null;
         try {
             String content = aliyunClient.analyze(ocrText, subject, withThoughtProcess);
-            result = parseAndValidate(content, knowledgeList, true);
+            result = parseAndValidate(content, knowledgeList);
             if (result != null) {
                 result.modelUsed = aliyunClient.getModel();
                 result.modelDisplayName = aliyunClient.getModelDisplayName();
@@ -290,28 +361,13 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
                         rid, questionId, withThoughtProcess);
             }
         } catch (Exception e) {
-            log.warn("[{}] 错题 {} 阿里云百炼调用异常，准备降级京东云: {}",
+            log.warn("[{}] 错题 {} 阿里云百炼调用异常: {}",
                     rid, questionId, e.getMessage());
-        }
-
-        if (result == null) {
-            try {
-                String content = jdClient.analyze(ocrText, subject, withThoughtProcess);
-                result = parseAndValidate(content, knowledgeList, false);
-                if (result != null) {
-                    result.modelUsed = jdClient.getModel();
-                    result.modelDisplayName = jdClient.getModelDisplayName();
-                    log.info("[{}] 错题 {} 京东云降级解析成功 (思考过程={})",
-                            rid, questionId, withThoughtProcess);
-                }
-            } catch (Exception e) {
-                log.warn("[{}] 错题 {} 京东云调用异常: {}", rid, questionId, e.getMessage());
-            }
         }
 
         // 6. best-effort 兜底
         if (result == null) {
-            log.warn("[{}] 错题 {} 双平台解析均失败，启用 best-effort 兜底", rid, questionId);
+            log.warn("[{}] 错题 {} 阿里云解析失败，启用 best-effort 兜底", rid, questionId);
             result = buildFallback(ocrText, subject);
         }
 
@@ -327,9 +383,8 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
      *
      * @param content       AI 返回的 content 字段
      * @param knowledgeList 知识点字典
-     * @param strict        true=严格校验（JD 主力），false=宽松校验（Aliyun 降级兜底，知识点不在字典也接受）
      */
-    private InternalAnalysisResult parseAndValidate(String content, List<KnowledgeDict> knowledgeList, boolean strict) {
+    private InternalAnalysisResult parseAndValidate(String content, List<KnowledgeDict> knowledgeList) {
         if (content == null || content.isBlank()) {
             return null;
         }
@@ -362,10 +417,9 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
             return null;
         }
 
-        // 知识点字典校验：strict 严格，宽松模式直接接受
-        // 校验规则：核心关键词匹配（取字典项前2字符作为关键词，如"周长计算"→"周长"），
+        // 知识点字典校验：核心关键词匹配（取字典项前2字符作为关键词，如"周长计算"→"周长"），
         // AI知识点包含该关键词即视为通过。例如字典"周长计算"匹配AI返回"长方形周长公式的应用"。
-        if (strict && !knowledgeMissing && knowledgeList != null && !knowledgeList.isEmpty()) {
+        if (!knowledgeMissing && knowledgeList != null && !knowledgeList.isEmpty()) {
             boolean found = false;
             for (KnowledgeDict k : knowledgeList) {
                 if (k == null || k.getKnowledgeName() == null) {
@@ -387,7 +441,7 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
                 }
             }
             if (!found) {
-                log.warn("JD 严格校验失败：知识点 [{}] 不在字典内，触发降级", knowledge);
+                log.warn("知识点校验失败：知识点 [{}] 不在字典内", knowledge);
                 return null;
             }
         }
@@ -411,7 +465,7 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
     /**
      * 解析 AI 返回的 JSON 字符串并按字典校验（返回接口 record）
      */
-    private AiAnalysisService.AnalysisResult parseAndValidateRecord(String content, List<KnowledgeDict> knowledgeList, boolean strict) {
+    private AiAnalysisService.AnalysisResult parseAndValidateRecord(String content, List<KnowledgeDict> knowledgeList) {
         if (content == null || content.isBlank()) {
             return null;
         }
@@ -442,7 +496,7 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
             return null;
         }
 
-        if (strict && !knowledgeMissing && knowledgeList != null && !knowledgeList.isEmpty()) {
+        if (!knowledgeMissing && knowledgeList != null && !knowledgeList.isEmpty()) {
             boolean found = false;
             for (KnowledgeDict k : knowledgeList) {
                 if (k == null || k.getKnowledgeName() == null) continue;
@@ -460,13 +514,10 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
                 }
             }
             if (!found) {
-                log.warn("严格校验失败：知识点 [{}] 不在字典内", knowledge);
+                log.warn("知识点校验失败：知识点 [{}] 不在字典内", knowledge);
                 return null;
             }
         }
-
-        String modelUsed = strict ? aliyunClient.getModel() : jdClient.getModel();
-        String modelDisplayName = strict ? aliyunClient.getModelDisplayName() : jdClient.getModelDisplayName();
 
         return new AiAnalysisService.AnalysisResult(
                 null,
@@ -482,13 +533,13 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
                 summary,
                 similarQuestions,
                 thoughtProcess == null ? "" : thoughtProcess,
-                modelUsed,
-                modelDisplayName
+                aliyunClient.getModel(),
+                aliyunClient.getModelDisplayName()
         );
     }
 
     /**
-     * 兜底结果：双平台均失败时构造默认值，确保错题仍可入库并加入复习
+     * 兜底结果：阿里云解析失败时构造默认值，确保错题仍可入库并加入复习
      */
     private InternalAnalysisResult buildFallback(String ocrText, String subject) {
         InternalAnalysisResult r = new InternalAnalysisResult();

@@ -63,11 +63,13 @@ const tutorialSteps = [
   { step: '03', title: '标记掌握', desc: '根据反馈更新熟练度' },
 ]
 
-onMounted(() => {
-  loadTasks()
-  // 首次进入显示指引
+onMounted(async () => {
+  await loadTasks()
+  // 首次进入且有任务时才显示指引
   const hasSeen = localStorage.getItem('review_tutorial')
-  if (!hasSeen) showTutorial.value = true
+  if (!hasSeen && tasks.value.length > 0) {
+    showTutorial.value = true
+  }
 })
 </script>
 
@@ -163,13 +165,13 @@ onMounted(() => {
                 </div>
               </div>
               <div
-                v-else
+                v-else-if="currentTask.hint"
                 key="hint"
                 class="p-8 rounded-[40px] border border-white/10 bg-white/5 backdrop-blur-sm"
               >
                 <p class="text-[10px] font-black tracking-[0.2em] text-white/40 mb-3">复习指引提示</p>
                 <p class="text-sm font-bold text-white/70 leading-relaxed italic">
-                  {{ currentTask.hint || '（暂无提示）' }}
+                  {{ currentTask.hint }}
                 </p>
               </div>
             </transition>

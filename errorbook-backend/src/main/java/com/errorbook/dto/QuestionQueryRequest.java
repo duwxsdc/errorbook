@@ -13,11 +13,17 @@ public class QuestionQueryRequest {
     /** 学科（可空） */
     private String subject;
 
+    /** 年级（可空） */
+    private String grade;
+
     /** 状态码（可空） */
     private String statusCode;
 
     /** 关键词：匹配标题/OCR文本/知识点 */
     private String keyword;
+
+    /** 月份筛选 yyyy-MM（可空） */
+    private String month;
 
     /** 起始日期 yyyy-MM-dd（可空） */
     private String startDate;

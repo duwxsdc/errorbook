@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { showToast } from 'vant'
+import { dadTip } from './dadTip'
 
 // axios 实例：baseURL 优先读取 vite env，默认走相对路径由 Vite 代理转发到后端
 // （dev 模式下 Vite 代理 /api -> http://localhost:8080，局域网/手机访问也能正常转发）
@@ -42,14 +42,14 @@ service.interceptors.response.use(
       if (res.code === 200) {
         return res.data
       }
-      showToast(res.message || '请求失败')
+      dadTip(res.message || '请求失败', { type: 'error' })
       return Promise.reject(new Error(res.message || 'Error'))
     }
     return res
   },
   (error) => {
     const msg = error?.response?.data?.message || error.message || '网络异常'
-    showToast(msg)
+    dadTip(msg, { type: 'error' })
     return Promise.reject(error)
   },
 )

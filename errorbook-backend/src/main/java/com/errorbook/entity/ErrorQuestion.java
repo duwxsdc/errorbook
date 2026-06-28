@@ -41,6 +41,9 @@ public class ErrorQuestion {
     /** 学科: 语文/数学/英语/科学 */
     private String subject;
 
+    /** 年级（创建时从用户配置继承） */
+    private String grade;
+
     /** 场景: 日常作业/单元试卷/随堂练习 */
     private String scenario;
 

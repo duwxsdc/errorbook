@@ -32,6 +32,12 @@ public class StuUserConfig {
     /** 名言文字对齐：居左 / 居中 */
     private String mottoTextAlign = "居中";
 
+    /** 爸爸提示字体大小：小 / 中 / 大 */
+    private String dadTipFontSize = "中";
+
     /** AI思考过程全局总开关 */
     private Boolean showAiThought = false;
+
+    /** OCR文本确认开关：是否需要在AI分析前由用户确认/编辑OCR识别结果 */
+    private Boolean requireOcrConfirm = true;
 }

@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   Edit3,
   Settings2,
@@ -9,7 +10,7 @@ import {
   AlignCenter,
   Trash2,
 } from 'lucide-vue-next'
-import { showToast } from 'vant'
+import { dadTip } from '../utils/dadTip'
 import GlobalBack from '../components/GlobalBack.vue'
 import ImageWithFallback from '../components/ImageWithFallback.vue'
 import CropDialog from '../components/CropDialog.vue'
@@ -18,6 +19,7 @@ import { updateProfile, uploadAvatar } from '../api/myspace'
 
 // 我的空间页面：学生名片 + 名言配置 + AI 思考开关 + 头像编辑
 const config = useConfigStore()
+const router = useRouter()
 
 // 本地编辑态（与全局 store 同步，输入框等场景下先编辑后保存）
 const editingName = ref(false)
@@ -110,6 +112,11 @@ async function selectAlign(a) {
   await config.updateMottoConfig({ mottoTextAlign: a })
 }
 
+// 爸爸提示字体大小切换
+async function selectDadTipFontSize(s) {
+  await config.updateMottoConfig({ dadTipFontSize: s })
+}
+
 // 预览：刷新一次名言
 function previewMotto() {
   config.refreshMotto()
@@ -118,6 +125,11 @@ function previewMotto() {
 // AI 思考开关
 async function toggleAiThought(val) {
   await config.toggleAiThought(val)
+}
+
+// OCR确认开关
+async function toggleOcrConfirm(val) {
+  await config.toggleOcrConfirm(val)
 }
 
 // 头像上传：选择图片后进入裁剪流程
@@ -148,10 +160,10 @@ async function onAvatarCrop(payload) {
       const result = await uploadAvatar(file)
       if (result?.avatarUrl) {
         config.avatar = result.avatarUrl
-        showToast({ message: '头像更新成功', position: 'bottom' })
+        dadTip('头像更新成功', { type: 'success' })
       }
     } catch (e) {
-      showToast({ message: '头像上传失败', position: 'bottom' })
+      dadTip('头像上传失败', { type: 'error' })
     }
   }
 }
@@ -215,15 +227,15 @@ async function onAvatarCrop(payload) {
 
       <!-- 统计卡片 -->
       <section class="grid grid-cols-3 gap-3">
-        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center">
+        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center cursor-pointer hover:shadow-md transition-shadow" @click="router.push('/library')">
           <p class="text-slate-400 text-[10px] font-bold mb-1">总错题</p>
           <p class="text-2xl font-black text-slate-800 tracking-tight">{{ config.totalQuestions }}</p>
         </div>
-        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center">
+        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center cursor-pointer hover:shadow-md transition-shadow" @click="router.push('/review')">
           <p class="text-slate-400 text-[10px] font-bold mb-1">待复习</p>
           <p class="text-2xl font-black text-rose-500 tracking-tight">{{ config.pendingReview }}</p>
         </div>
-        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center">
+        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center cursor-pointer hover:shadow-md transition-shadow" @click="router.push('/library?proficiency=MASTERED')">
           <p class="text-slate-400 text-[10px] font-bold mb-1">已掌握</p>
           <p class="text-2xl font-black text-emerald-500 tracking-tight">{{ config.masteredCount }}</p>
         </div>
@@ -408,6 +420,44 @@ async function onAvatarCrop(payload) {
               <div
                 class="absolute top-1 w-5 h-5 rounded-full bg-white transition-transform"
                 :class="config.showAiThought ? 'left-6' : 'left-1'"
+              ></div>
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <p class="text-[10px] font-black text-slate-400 tracking-widest">爸爸提示字体</p>
+              <div class="flex bg-slate-50 p-1 rounded-xl">
+                <button
+                  v-for="s in ['小', '中', '大']"
+                  :key="s"
+                  class="px-4 py-1.5 rounded-lg text-[10px] font-black transition-all"
+                  :class="
+                    config.dadTipFontSize === s
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-400'
+                  "
+                  @click="selectDadTipFontSize(s)"
+                >
+                  {{ s }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-6 flex items-center justify-between">
+            <div class="space-y-1">
+              <p class="font-black text-slate-800 text-sm">识别文本确认</p>
+              <p class="text-[10px] text-slate-400 font-medium">开启后解析前需确认OCR识别结果</p>
+            </div>
+            <button
+              class="w-12 h-7 rounded-full transition-colors relative"
+              :class="config.requireOcrConfirm ? 'bg-blue-600' : 'bg-slate-200'"
+              @click="toggleOcrConfirm(!config.requireOcrConfirm)"
+            >
+              <div
+                class="absolute top-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform"
+                :class="config.requireOcrConfirm ? 'left-6' : 'left-1'"
               ></div>
             </button>
           </div>
