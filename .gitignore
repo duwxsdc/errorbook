@@ -1,0 +1,43 @@
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# Maven
+errorbook-backend/target/
+errorbook-backend/.mvn/
+errorbook-backend/mvnw
+errorbook-backend/mvnw.cmd
+
+# Node
+errorbook-frontend/node_modules/
+errorbook-frontend/dist/
+errorbook-frontend/.vite/
+
+# 敏感配置文件（含数据库密码、AI 密钥，不提交 Git，仅本地保留）
+errorbook-backend/src/main/resources/application-dev.yml
+errorbook-backend/src/main/resources/application-prod.yml
+errorbook-backend/src/main/resources/application-local.yml
+
+# 日志与上传目录
+logs/
+errorbook-backend/upload/
+errorbook-backend/logs/
+errorbook-frontend/logs/
+
+# 压缩包与备份
+*.zip
+*.rar
+*.7z
+*_bak*/
+*_backup*/
+
+# 副本文件
+*副本*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.log

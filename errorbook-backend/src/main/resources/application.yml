@@ -1,0 +1,96 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+  tomcat:
+    threads:
+      max: 200
+
+spring:
+  # 启用虚拟线程处理所有 HTTP 请求（JDK21）
+  threads:
+    virtual:
+      enabled: true
+  application:
+    name: errorbook
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 100MB
+  # 404 路由异常抛出给 GlobalExceptionHandler 统一处理
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+  # 数据源：敏感参数走占位符，实际值在 application-dev.yml 或环境变量中
+  datasource:
+    url: ${DB_URL:}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# 文件存储配置：local默认，minio预留切换
+storage:
+  type: ${STORAGE_TYPE:local}
+  local:
+    upload-base-path: ./upload
+    access-prefix: /file/local
+  minio:
+    endpoint: ${MINIO_ENDPOINT:}
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
+    bucket-name: error-book
+    access-prefix: /file/minio
+
+# AI双模型平台配置：密钥走占位符，实际值在 application-dev.yml 或环境变量中
+ai:
+  aliyun-bailian:
+    api-key: ${ALIYUN_API_KEY:}
+    ocr-model: qwen3.5-ocr
+    ocr-base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    backup-text-model: qwen-plus
+    cheap-text-model: deepseek-v4-flash
+    timeout-ms: 30000
+  jd-coding:
+    enable: true
+    api-key: ${JD_API_KEY:}
+    base-url: https://modelservice.jdcloud.com/coding/openai/v1
+    main-model: DeepSeek-V3.2
+    timeout-ms: 30000
+
+logging:
+  level:
+    com.errorbook: debug
+    org.springframework: info
