@@ -28,6 +28,8 @@ export function cleanLatex(raw) {
     // 移除 $ 和 $$ 数学定界符
     .replace(/\$\$/g, '')
     .replace(/\$/g, '')
+    // 移除裸花括号 {内容}（如 _{i=1}^{n} 中的 {i=1} {n}）
+    .replace(/\{([^}]*)\}/g, '$1')
     // 合并多余空格
     .replace(/\s+/g, ' ')
     .trim()

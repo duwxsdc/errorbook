@@ -18,6 +18,7 @@ import { useConfigStore } from '../stores/config'
 import ImageWithFallback from '../components/ImageWithFallback.vue'
 import GlobalBack from '../components/GlobalBack.vue'
 import CropDialog from '../components/CropDialog.vue'
+import { cleanLatex } from '../utils/latexClean'
 
 const router = useRouter()
 const config = useConfigStore()
@@ -90,9 +91,18 @@ function onCrop(payload) {
   dadTip(`已添加第 ${cropAreas.value.length} 道题目`)
 }
 
-// 删除指定裁剪区域
+// 删除指定裁剪区域（删除后剩余自动重新排列编号）
 function removeCropArea(index) {
   cropAreas.value.splice(index, 1)
+}
+
+// 点击放大查看裁剪区域原图
+const previewCropUrl = ref('')
+function openCropPreview(url) {
+  previewCropUrl.value = url
+}
+function closeCropPreview() {
+  previewCropUrl.value = ''
 }
 
 // 批量提交：依次解析所有裁剪区域
@@ -314,8 +324,9 @@ function cancelOcrConfirm() {
             >
               <img
                 :src="crop.previewUrl"
-                class="w-full h-24 object-contain bg-slate-50"
+                class="w-full h-24 object-contain bg-slate-50 cursor-pointer"
                 :alt="'第' + (index + 1) + '题'"
+                @click="openCropPreview(crop.previewUrl)"
               />
               <div class="absolute top-1 left-1 bg-blue-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded">
                 第 {{ index + 1 }} 题
@@ -387,6 +398,23 @@ function cancelOcrConfirm() {
       @cancel="showCrop = false"
     />
 
+    <!-- 裁剪区域放大预览 -->
+    <transition name="fade">
+      <div
+        v-if="previewCropUrl"
+        class="fixed inset-0 bg-black/90 z-[130] flex items-center justify-center"
+        @click="closeCropPreview"
+      >
+        <img :src="previewCropUrl" class="max-w-[95vw] max-h-[90vh] object-contain" alt="放大预览" />
+        <button
+          class="absolute top-6 right-6 w-10 h-10 bg-white/20 text-white rounded-full flex items-center justify-center text-lg font-bold active:scale-90"
+          @click.stop="closeCropPreview"
+        >
+          ✕
+        </button>
+      </div>
+    </transition>
+
     <!-- 解析中状态弹窗 -->
     <transition name="fade">
       <div
@@ -427,7 +455,8 @@ function cancelOcrConfirm() {
           
           <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
             <textarea
-              v-model="ocrText"
+              :value="cleanLatex(ocrText)"
+              @input="ocrText = $event.target.value"
               rows="8"
               class="w-full bg-transparent text-sm text-slate-700 font-medium leading-relaxed resize-none focus:outline-none"
               placeholder="识别文本..."

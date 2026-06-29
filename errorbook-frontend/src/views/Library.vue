@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, onActivated, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   Search,
@@ -117,6 +117,14 @@ const hasArchivedSelected = computed(() => {
   return selectedItems.value.some((id) => list.value.find((q) => q.id === id)?.archived)
 })
 
+// 选中项中是否有未归档条目（归档按钮只对未归档条目有效）
+const hasUnarchivedSelected = computed(() => {
+  return selectedItems.value.some((id) => {
+    const q = list.value.find((item) => item.id === id)
+    return q && !q.archived
+  })
+})
+
 // 批量删除按钮：选中数量 0 时置灰；选中归档时置灰并提示
 const deleteBtnClass = computed(() => {
   if (selectedItems.value.length === 0) return 'bg-white/5 text-white/20'
@@ -159,9 +167,18 @@ watch([activeTab, activeGrade, activeProficiency, activeMonth, showArchived], ()
   fetchList()
 })
 
-function onCardClick(q) {
+async function onCardClick(q) {
   if (isBatchMode.value) {
     toggleSelect(q.id)
+  } else if (q.archived) {
+    // 已归档条目在非批量模式下执行取消归档
+    try {
+      await unarchiveQuestion(q.id)
+      dadTip('已取消归档', { type: 'success' })
+      fetchList()
+    } catch (e) {
+      // 响应拦截器已 Toast
+    }
   } else {
     router.push(`/detail/${q.id}`)
   }
@@ -173,10 +190,20 @@ async function handleBatchArchive() {
     dadTip('请先选择错题', { type: 'warning' })
     return
   }
+  // 只对未归档的选中项执行归档
+  const unarchivedIds = selectedItems.value.filter((id) => {
+    const q = list.value.find((item) => item.id === id)
+    return q && !q.archived
+  })
+  if (unarchivedIds.length === 0) {
+    dadTip('选中的条目已全部归档', { type: 'warning' })
+    return
+  }
   try {
-    await Promise.all(selectedItems.value.map((id) => archiveQuestion(id)))
+    await Promise.all(unarchivedIds.map((id) => archiveQuestion(id)))
     dadTip('归档成功', { type: 'success' })
     selectedItems.value = []
+    isBatchMode.value = false
     fetchList()
   } catch (e) {
     // 响应拦截器已 Toast
@@ -236,6 +263,41 @@ onMounted(() => {
     }
   }
   fetchList()
+})
+
+// keep-alive 缓存后重新激活时读取路由参数
+onActivated(() => {
+  const proficiencyParam = route.query.proficiency
+  if (proficiencyParam && typeof proficiencyParam === 'string') {
+    const codeToLabel = {
+      UNMASTERED: '未掌握',
+      REVIEWING: '已复习',
+      MASTERED: '已完全掌握',
+      REPEAT: '反复错题',
+    }
+    const label = codeToLabel[proficiencyParam.toUpperCase()]
+    if (label && label !== activeProficiency.value) {
+      activeProficiency.value = label
+      fetchList()
+    }
+  }
+})
+
+// 监听路由参数变化（从个人中心统计卡片跳转）
+watch(() => route.query.proficiency, (newVal) => {
+  if (newVal && typeof newVal === 'string') {
+    const codeToLabel = {
+      UNMASTERED: '未掌握',
+      REVIEWING: '已复习',
+      MASTERED: '已完全掌握',
+      REPEAT: '反复错题',
+    }
+    const label = codeToLabel[newVal.toUpperCase()]
+    if (label && label !== activeProficiency.value) {
+      activeProficiency.value = label
+      fetchList()
+    }
+  }
 })
 </script>
 
@@ -393,7 +455,7 @@ onMounted(() => {
         <div class="flex gap-2">
           <button
             class="p-4 rounded-2xl transition-all"
-            :class="selectedItems.length > 0 ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'bg-white/5 text-white/20'"
+            :class="hasUnarchivedSelected ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'bg-white/5 text-white/20'"
             @click="handleBatchArchive"
           >
             <Archive :size="18" />

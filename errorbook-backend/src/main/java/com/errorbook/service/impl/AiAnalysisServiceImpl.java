@@ -264,9 +264,11 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
             log.warn("[{}] 预分析（用户OCR文本）阿里云百炼调用异常: {}", rid, e.getMessage());
         }
 
-        // 5. 预分析不启用 best-effort 兜底，解析失败直接返回错误
+        // 5. 预分析启用 best-effort 兜底：知识点校验失败时使用默认值，确保用户编辑OCR后仍能成功分析
         if (result == null) {
-            throw new BizException("AI 解析失败，无法识别题目内容");
+            log.warn("[{}] 预分析（用户OCR文本）解析失败，启用 best-effort 兜底策略", rid);
+            // 构造兜底结果：使用AI返回的原始内容，知识点设为"未知知识点"
+            result = buildFallbackResult(ocrText, title);
         }
 
         log.info("[{}] 预分析（用户OCR文本）完成 总耗时 {}ms", rid, System.currentTimeMillis() - start);
@@ -557,6 +559,29 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         r.modelUsed = MODEL_FALLBACK;
         r.modelDisplayName = AiModelConstant.DISPLAY_FALLBACK;
         return r;
+    }
+
+    /**
+     * 兜底结果（用于预分析）：知识点校验失败时构造默认值
+     */
+    private AiAnalysisService.AnalysisResult buildFallbackResult(String ocrText, String title) {
+        return new AiAnalysisService.AnalysisResult(
+                title,
+                ocrText,
+                "未知知识点",
+                "",
+                "未分类",
+                "AI 解析失败，请稍后重试",
+                "",
+                "",
+                JsonUtil.toJson(List.of("（AI 解析失败，待人工补充）")),
+                "请老师或家长协助解析本题",
+                "",
+                "[]",
+                "",
+                MODEL_FALLBACK,
+                AiModelConstant.DISPLAY_FALLBACK
+        );
     }
 
     /**

@@ -54,6 +54,19 @@ service.interceptors.response.use(
   },
 )
 
+// 解析后端返回的文件路径（如头像、图片等）
+// 后端返回的 URL 通常为 /file/local/xxx.jpg 的绝对路径
+// 开发模式下由 Vite 代理 /file -> 后端，可直接使用
+// 部署到远端后，需要拼接 VITE_API_BASE 前缀才能正确访问
+export function resolveFileUrl(path) {
+  if (!path) return ''
+  // 已经是完整 URL（http/https 开头）则直接返回
+  if (/^https?:\/\//i.test(path)) return path
+  const base = import.meta.env.VITE_API_BASE || ''
+  // 拼接 base（base 为空时等同于原路径）
+  return base + path
+}
+
 // 通用下载工具：Blob → 触发浏览器下载
 export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob)

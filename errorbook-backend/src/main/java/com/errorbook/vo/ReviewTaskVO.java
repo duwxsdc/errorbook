@@ -28,6 +28,15 @@ public class ReviewTaskVO {
     /** 答案/解题步骤概要 */
     private String answer;
 
+    /** 正确答案（完整） */
+    private String correctAnswer;
+
+    /** 错误分析 */
+    private String errorAnalysis;
+
+    /** 解题思路总结 */
+    private String summary;
+
     /** 题目图片 URL */
     private String imageUrl;
 

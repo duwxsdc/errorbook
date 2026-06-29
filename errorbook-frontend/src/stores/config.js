@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { getMySpace, updateConfig as apiUpdateConfig, getCurrentMotto } from '../api/myspace'
+import { resolveFileUrl } from '../utils/request'
 
 // 全局个性化配置 Store（名言 + AI 思考开关）
 // 默认值与后端 application.yml 中 motto/ai 默认配置保持一致
@@ -10,7 +11,7 @@ export const useConfigStore = defineStore('config', {
     // 学生信息
     name: '杜博容',
     grade: '三年级',
-    avatar: '/file/local/avatar.jpg',
+    avatar: '/errorbook/avatar.jpg', // 默认头像（打包到 public 目录），由后端返回的 avatarUrl 经 resolveFileUrl 处理后覆盖
     // 统计数据
     totalQuestions: 0,
     pendingReview: 0,
@@ -47,7 +48,8 @@ export const useConfigStore = defineStore('config', {
         if (!data) return
         this.name = data.name || this.name
         this.grade = data.grade || this.grade
-        this.avatar = data.avatarUrl || this.avatar
+        const resolvedAvatar = resolveFileUrl(data.avatarUrl)
+        this.avatar = resolvedAvatar || this.avatar
         this.totalQuestions = data.totalQuestions ?? 0
         this.pendingReview = data.pendingReview ?? 0
         this.masteredCount = data.masteredCount ?? 0

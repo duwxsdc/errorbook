@@ -21,11 +21,15 @@ const imgEl = ref(null)
 const naturalWidth = ref(0)
 const naturalHeight = ref(0)
 
-// 图片缩放比例（1 表示原始大小）
-const scale = ref(1)
+// 图片缩放比例（1 表示原始大小，默认 2 表示 200%）
+const scale = ref(2)
 const MIN_SCALE = 0.5
-const MAX_SCALE = 4
+const MAX_SCALE = 5
 const SCALE_STEP = 0.2
+
+// 手势缩放相关
+const pinchStartDistance = ref(0)
+const pinchStartScale = ref(1)
 
 // 图片偏移（用于支持缩放后的拖拽）
 const offset = ref({ x: 0, y: 0 })
@@ -66,11 +70,49 @@ function loadImageSize() {
   img.onload = () => {
     naturalWidth.value = img.naturalWidth
     naturalHeight.value = img.naturalHeight
-    scale.value = 1
+    scale.value = 2  // 默认 200% 显示
     offset.value = { x: 0, y: 0 }
     crop.value = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }
   }
   img.src = props.src
+}
+
+// ===== 手势缩放（双指触摸） =====
+function getTouchDistance(e) {
+  if (e.touches.length < 2) return 0
+  const dx = e.touches[0].clientX - e.touches[1].clientX
+  const dy = e.touches[0].clientY - e.touches[1].clientY
+  return Math.sqrt(dx * dx + dy * dy)
+}
+
+function onTouchStart(e) {
+  if (e.touches.length === 2) {
+    e.preventDefault()
+    pinchStartDistance.value = getTouchDistance(e)
+    pinchStartScale.value = scale.value
+  }
+}
+
+function onTouchMove(e) {
+  if (e.touches.length === 2) {
+    e.preventDefault()
+    const dist = getTouchDistance(e)
+    if (pinchStartDistance.value > 0) {
+      const ratio = dist / pinchStartDistance.value
+      const newScale = pinchStartScale.value * ratio
+      scale.value = Math.min(MAX_SCALE, Math.max(MIN_SCALE, newScale))
+    }
+  }
+}
+
+// ===== 点击图片放大预览 =====
+const showFullPreview = ref(false)
+
+function openPreview() {
+  showFullPreview.value = true
+}
+function closePreview() {
+  showFullPreview.value = false
 }
 
 watch(() => props.src, loadImageSize, { immediate: true })
@@ -378,6 +420,8 @@ function handleStyle(pos) {
           class="relative w-full max-w-md aspect-square border-2 border-white/20 rounded-3xl overflow-hidden touch-none select-none"
           :class="isCreating ? 'cursor-crosshair' : 'cursor-default'"
           @pointerdown="onPointerDown($event, MODE.CREATE)"
+          @touchstart="onTouchStart"
+          @touchmove="onTouchMove"
         >
           <!-- 底图 -->
           <img
@@ -422,8 +466,16 @@ function handleStyle(pos) {
 
         <!-- 操作提示 -->
         <p class="text-white/50 text-[10px] font-bold tracking-wider mt-6 text-center">
-          {{ isCreating ? '松开鼠标完成绘制' : '点击图片重新绘制 · 拖中心移动 · 拖白点调整大小' }}
+          {{ isCreating ? '松开鼠标完成绘制' : '点击图片重新绘制 · 拖中心移动 · 拖白点调整大小 · 双指缩放' }}
         </p>
+        
+        <!-- 放大查看按钮 -->
+        <button
+          class="mt-3 px-4 py-2 bg-white/10 text-white rounded-full text-[10px] font-bold tracking-widest active:scale-95 transition-all"
+          @click="openPreview"
+        >
+          点击放大查看原图
+        </button>
       </div>
 
       <!-- 底部缩放控制栏 -->
@@ -450,6 +502,23 @@ function handleStyle(pos) {
           <Maximize2 :size="18" />
         </button>
       </div>
+
+      <!-- 全屏放大预览遮罩 -->
+      <teleport to="body">
+        <div
+          v-if="showFullPreview"
+          class="fixed inset-0 bg-black/95 z-[200] flex items-center justify-center"
+          @click="closePreview"
+        >
+          <img :src="src" class="max-w-[95vw] max-h-[90vh] object-contain" alt="放大预览" />
+          <button
+            class="absolute top-6 right-6 w-10 h-10 bg-white/20 text-white rounded-full flex items-center justify-center text-lg font-bold active:scale-90"
+            @click.stop="closePreview"
+          >
+            ✕
+          </button>
+        </div>
+      </teleport>
     </div>
   </teleport>
 </template>

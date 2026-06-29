@@ -71,24 +71,29 @@ public class ReviewServiceImpl implements ReviewService {
             vo.setPriority(t.getPriority() == null ? 50 : t.getPriority());
 
             ErrorQuestion q = questionMap.get(t.getQuestionId());
-            if (q != null) {
-                vo.setSubject(q.getSubject());
-                vo.setImageUrl(q.getImageUrl());
-                String ocr = q.getOcrText();
-                // 剥离 qwen3.5-ocr 返回的 LaTeX 包裹标记，避免复习页面显示 \begin{array}{l}\text{...}\end{array}
-                vo.setContent(truncate(stripLatex(ocr), 80));
-                ErrorAiAnalysis ai = analysisMap.get(t.getQuestionId());
-                if (ai != null) {
-                    vo.setKnowledge(ai.getKnowledge());
-                    vo.setHint(ai.getTip());
-                    vo.setLastErrorPoint(ai.getErrorRootCause());
-                    // 答案取解题步骤第一条概要
-                    String steps = ai.getSolveSteps();
-                    if (steps != null && !steps.isBlank() && steps.length() > 2) {
-                        String first = steps.replaceFirst("^\\[\"?", "")
-                                .replaceFirst("\"?.*$", "");
-                        vo.setAnswer(truncate(first, 60));
-                    }
+            if (q == null) {
+                // 关联错题已被删除，跳过该任务
+                continue;
+            }
+            vo.setSubject(q.getSubject());
+            vo.setImageUrl(q.getImageUrl());
+            String ocr = q.getOcrText();
+            // 剥离 qwen3.5-ocr 返回的 LaTeX 包裹标记，避免复习页面显示 \begin{array}{l}\text{...}\end{array}
+            vo.setContent(truncate(stripLatex(ocr), 80));
+            ErrorAiAnalysis ai = analysisMap.get(t.getQuestionId());
+            if (ai != null) {
+                vo.setKnowledge(ai.getKnowledge());
+                vo.setHint(ai.getTip());
+                vo.setLastErrorPoint(ai.getErrorRootCause());
+                vo.setCorrectAnswer(ai.getCorrectAnswer());
+                vo.setErrorAnalysis(ai.getErrorAnalysis());
+                vo.setSummary(ai.getSummary());
+                // 答案取解题步骤第一条概要
+                String steps = ai.getSolveSteps();
+                if (steps != null && !steps.isBlank() && steps.length() > 2) {
+                    String first = steps.replaceFirst("^\\[\"?", "")
+                            .replaceFirst("\"?.*$", "");
+                    vo.setAnswer(truncate(first, 60));
                 }
             }
             result.add(vo);

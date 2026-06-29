@@ -1,1 +1,0 @@
-{"model":"DeepSeek-V3.2","messages":[{"role":"system","content":"仅输出纯JSON"},{"role":"user","content":"学科:数学\n题干:小明有3个苹果，吃了1个，还剩几个？"}]}

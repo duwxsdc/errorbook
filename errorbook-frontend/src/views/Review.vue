@@ -9,6 +9,7 @@ import {
   Sparkles,
   XCircle,
   MousePointer2,
+  X,
 } from 'lucide-vue-next'
 import { getTodayTasks, markReview } from '../api/review'
 import EmptyState from '../components/EmptyState.vue'
@@ -23,6 +24,41 @@ const tasks = ref([])
 const currentIndex = ref(0)
 const showAnswer = ref(false)
 const showTutorial = ref(false)
+
+// 图片放大查看
+const showImagePreview = ref(false)
+const imageScale = ref(1)
+const initialPinchDistance = ref(0)
+
+function openImagePreview() {
+  imageScale.value = 1
+  showImagePreview.value = true
+}
+
+function closeImagePreview() {
+  showImagePreview.value = false
+}
+
+function onTouchStart(e) {
+  if (e.touches.length === 2) {
+    initialPinchDistance.value = getPinchDistance(e)
+  }
+}
+
+function onTouchMove(e) {
+  if (e.touches.length === 2) {
+    const dist = getPinchDistance(e)
+    const ratio = dist / initialPinchDistance.value
+    imageScale.value = Math.min(Math.max(imageScale.value * ratio, 1), 5)
+    initialPinchDistance.value = dist
+  }
+}
+
+function getPinchDistance(e) {
+  const dx = e.touches[0].clientX - e.touches[1].clientX
+  const dy = e.touches[0].clientY - e.touches[1].clientY
+  return Math.sqrt(dx * dx + dy * dy)
+}
 
 const currentTask = computed(() => tasks.value[currentIndex.value])
 const isFinished = computed(() => currentIndex.value >= tasks.value.length)
@@ -131,13 +167,20 @@ onMounted(async () => {
               <div class="h-px flex-1 bg-white/10"></div>
             </div>
             
-            <!-- 题目原图（新增） -->
-            <div v-if="currentTask.imageUrl" class="rounded-[24px] overflow-hidden border border-white/10 bg-white/5">
+            <!-- 题目原图（点击放大） -->
+            <div
+              v-if="currentTask.imageUrl"
+              class="rounded-[24px] overflow-hidden border border-white/10 bg-white/5 relative group cursor-pointer"
+              @click="openImagePreview"
+            >
               <ImageWithFallback
                 :src="currentTask.imageUrl"
                 alt="题目原图"
                 class="w-full max-h-64 object-contain"
               />
+              <div class="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                <span class="opacity-0 group-hover:opacity-100 transition-opacity text-white text-xs font-black tracking-widest bg-black/40 px-3 py-1.5 rounded-full backdrop-blur-sm">点击放大查看</span>
+              </div>
             </div>
             
             <div class="relative">
@@ -157,11 +200,56 @@ onMounted(async () => {
                 class="p-8 rounded-[40px] bg-blue-600 shadow-2xl shadow-blue-500/20 relative overflow-hidden"
               >
                 <Sparkles class="absolute -right-8 -bottom-8 text-white/10 w-48 h-48" />
-                <div class="relative z-10 space-y-4">
+                <div class="relative z-10 space-y-6">
                   <p class="text-[10px] font-black tracking-[0.2em] opacity-60 italic underline decoration-white/20">智能解析报告</p>
-                  <p class="text-xl font-bold leading-relaxed tracking-tight">
-                    “{{ currentTask.answer }}”
-                  </p>
+
+                  <!-- 正确答案 -->
+                  <div v-if="currentTask.correctAnswer" class="space-y-1.5">
+                    <p class="text-[10px] font-black tracking-widest text-white/50 uppercase">正确答案</p>
+                    <p class="text-lg font-bold leading-relaxed tracking-tight text-white">
+                      {{ cleanLatex(currentTask.correctAnswer) }}
+                    </p>
+                  </div>
+
+                  <!-- 错误分析 -->
+                  <div v-if="currentTask.errorAnalysis" class="space-y-1.5">
+                    <p class="text-[10px] font-black tracking-widest text-white/50 uppercase">错误分析</p>
+                    <p class="text-sm font-medium leading-relaxed text-white/90">
+                      {{ cleanLatex(currentTask.errorAnalysis) }}
+                    </p>
+                  </div>
+
+                  <!-- 解题思路总结 -->
+                  <div v-if="currentTask.summary" class="space-y-1.5">
+                    <p class="text-[10px] font-black tracking-widest text-white/50 uppercase">解题思路</p>
+                    <p class="text-sm font-medium leading-relaxed text-white/90">
+                      {{ cleanLatex(currentTask.summary) }}
+                    </p>
+                  </div>
+
+                  <!-- 易错提醒 -->
+                  <div v-if="currentTask.hint" class="space-y-1.5">
+                    <p class="text-[10px] font-black tracking-widest text-white/50 uppercase">易错提醒</p>
+                    <p class="text-sm font-medium leading-relaxed text-white/90">
+                      {{ cleanLatex(currentTask.hint) }}
+                    </p>
+                  </div>
+
+                  <!-- 知识点 -->
+                  <div v-if="currentTask.knowledge" class="space-y-1.5">
+                    <p class="text-[10px] font-black tracking-widest text-white/50 uppercase">知识点</p>
+                    <p class="text-sm font-medium leading-relaxed text-white/90">
+                      {{ cleanLatex(currentTask.knowledge) }}
+                    </p>
+                  </div>
+
+                  <!-- 上次错误点 -->
+                  <div v-if="currentTask.lastErrorPoint" class="space-y-1.5">
+                    <p class="text-[10px] font-black tracking-widest text-white/50 uppercase">上次错误点</p>
+                    <p class="text-sm font-medium leading-relaxed text-white/90">
+                      {{ cleanLatex(currentTask.lastErrorPoint) }}
+                    </p>
+                  </div>
                 </div>
               </div>
               <div
@@ -207,6 +295,34 @@ onMounted(async () => {
         </div>
       </transition>
     </div>
+
+    <!-- 图片放大查看遮罩层 -->
+    <transition name="fade">
+      <div
+        v-if="showImagePreview"
+        class="fixed inset-0 z-[200] bg-black/90 flex items-center justify-center backdrop-blur-sm"
+        @click="closeImagePreview"
+      >
+        <!-- 关闭按钮 -->
+        <button
+          class="absolute top-6 right-6 z-10 w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white active:scale-90 transition-all"
+          @click.stop="closeImagePreview"
+        >
+          <X :size="20" />
+        </button>
+
+        <!-- 放大图片 -->
+        <img
+          :src="currentTask.imageUrl"
+          alt="题目原图放大"
+          class="max-w-[95vw] max-h-[90vh] object-contain transition-transform duration-200"
+          :style="{ transform: `scale(${imageScale})` }"
+          @click.stop
+          @touchstart="onTouchStart"
+          @touchmove="onTouchMove"
+        />
+      </div>
+    </transition>
 
     <!-- 新手操作指引弹窗 -->
     <transition name="fade">

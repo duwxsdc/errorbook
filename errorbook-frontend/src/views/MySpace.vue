@@ -16,6 +16,7 @@ import ImageWithFallback from '../components/ImageWithFallback.vue'
 import CropDialog from '../components/CropDialog.vue'
 import { useConfigStore } from '../stores/config'
 import { updateProfile, uploadAvatar } from '../api/myspace'
+import { resolveFileUrl } from '../utils/request'
 
 // 我的空间页面：学生名片 + 名言配置 + AI 思考开关 + 头像编辑
 const config = useConfigStore()
@@ -159,7 +160,7 @@ async function onAvatarCrop(payload) {
       
       const result = await uploadAvatar(file)
       if (result?.avatarUrl) {
-        config.avatar = result.avatarUrl
+        config.avatar = resolveFileUrl(result.avatarUrl)
         dadTip('头像更新成功', { type: 'success' })
       }
     } catch (e) {
@@ -235,7 +236,7 @@ async function onAvatarCrop(payload) {
           <p class="text-slate-400 text-[10px] font-bold mb-1">待复习</p>
           <p class="text-2xl font-black text-rose-500 tracking-tight">{{ config.pendingReview }}</p>
         </div>
-        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center cursor-pointer hover:shadow-md transition-shadow" @click="router.push('/library?proficiency=MASTERED')">
+        <div class="bg-white rounded-[24px] p-4 border border-slate-100 shadow-sm text-center cursor-pointer hover:shadow-md transition-shadow" @click="router.push({ path: '/library', query: { proficiency: 'MASTERED' } })">
           <p class="text-slate-400 text-[10px] font-bold mb-1">已掌握</p>
           <p class="text-2xl font-black text-emerald-500 tracking-tight">{{ config.masteredCount }}</p>
         </div>

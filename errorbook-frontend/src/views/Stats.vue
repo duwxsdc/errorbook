@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, onMounted, onActivated, onBeforeUnmount, nextTick } from 'vue'
 import { TrendingUp, Award, Info } from 'lucide-vue-next'
 import * as echarts from 'echarts'
 import { getOverview, getSubjectDistribution, getWeakPoints, getTrend } from '../api/stats'
@@ -128,6 +128,15 @@ async function loadAll() {
 onMounted(() => {
   loadAll()
   window.addEventListener('resize', handleResize)
+})
+
+// keep-alive 缓存后重新激活时刷新图表
+onActivated(() => {
+  loadAll()
+  // 确保 DOM 渲染后再 resize 图表
+  nextTick(() => {
+    handleResize()
+  })
 })
 
 onBeforeUnmount(() => {
